@@ -312,8 +312,9 @@
     if(!ended)statusEl.textContent=paused?'Paused':running?'Engaged':'Awaiting orders';
     var s=units.filter(function(u){return !u.dead&&selected.has(u.id)}),avg=s.length?Math.round(s.reduce(function(n,u){return n+u.hp},0)/s.length):0;
     var tr=s.filter(function(u){return u.type==='transport'}),st=s.filter(function(u){return u.stim>0}).length;
+    var held=s.length&&s.every(function(u){return u.hold});
     var cargo=tr.reduce(function(n,t){return n+t.cargo.length},0);
-    selectionText.innerHTML='<b>'+s.length+' selected</b>'+(s.length?' · '+avg+'% avg health':'')+(st?' · '+st+' stimmed':'')+(tr.length?' · transport cargo '+cargo+'/'+(tr.length*8):'')+(!s.length?(commandMode==='attack'?' · choose attack-move point':commandMode==='unload'?' · choose drop point':' · drag a box around marines'):'');
+    selectionText.innerHTML='<b>'+s.length+' selected</b>'+(s.length?' · '+avg+'% avg health':'')+(st?' · '+st+' stimmed':'')+(held?' · holding position':'')+(tr.length?' · transport cargo '+cargo+'/'+(tr.length*8):'')+(!s.length?(commandMode==='attack'?' · choose attack-move point':commandMode==='unload'?' · choose drop point':' · drag a box around marines'):'');
   }
   function nextQueued(u){
     if(!u.queue.length)return;
