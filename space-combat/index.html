@@ -200,6 +200,16 @@
     .touch-capable #duelMode { display: none; }
     .touch-capable .modes { grid-template-columns: 1fr; }
     #pausePanel { text-align: center; width: min(360px, 100%); }
+    #scorePanel { text-align: center; width: min(420px, 100%); }
+    #scorePanel h1 { margin-bottom: 6px; }
+    #scoreSummary { margin: 0; color: var(--muted); font-size: 12px; letter-spacing: .06em; }
+    .score-actions { display: flex; gap: 10px; justify-content: center; margin-top: 22px; }
+    .score-actions button {
+      appearance: none; border: 1px solid #68706b; background: #0b0d0c;
+      color: var(--ink); padding: 12px 22px; cursor: pointer;
+      font-size: 11px; letter-spacing: .1em;
+    }
+    .score-actions button:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
     #pausePanel h1 { margin-bottom: 18px; }
     #resumeBtn {
       appearance: none;
@@ -386,6 +396,18 @@
     </div>
   </section>
 
+  <section class="overlay" id="scoreOverlay" hidden aria-labelledby="scoreTitle">
+    <div class="panel" id="scorePanel">
+      <h1 id="scoreTitle">Game over</h1>
+      <p id="scoreSummary"></p>
+      <div id="scoreMount"></div>
+      <div class="score-actions">
+        <button id="playAgainBtn" type="button">PLAY AGAIN</button>
+        <button id="scoreModesBtn" type="button">MODES</button>
+      </div>
+    </div>
+  </section>
+
   <script>
   (function () {
     'use strict';
@@ -416,6 +438,11 @@
     var duelButton = document.getElementById('duelMode');
     var touchButton = document.getElementById('touchMode');
     var splitShipBtn = document.getElementById('splitShipBtn');
+    var scoreOverlay = document.getElementById('scoreOverlay');
+    var scoreSummary = document.getElementById('scoreSummary');
+    var scoreMount = document.getElementById('scoreMount');
+    var playAgainBtn = document.getElementById('playAgainBtn');
+    var scoreModesBtn = document.getElementById('scoreModesBtn');
     var stealthShipBtn = document.getElementById('stealthShipBtn');
 
     var isTouch = matchMedia('(pointer: coarse)').matches || ('ontouchstart' in window);
@@ -426,6 +453,11 @@
     var keys = Object.create(null);
     var ships = [], bullets = [], particles = [], asteroids = [], drones = [];
     var hits = 0, droneTargetCount = 0;
+    // Arcade high scores (single-player only): one event per drone kill,
+    // timestamped in accumulated play time. Type codes: 0 scout, 1 hunter,
+    // 2 drifter — 1 point each, so the derived score equals HITS.
+    var runTimeMs = 0, scoreEvents = [], gameOver = false;
+    var DRONE_TYPE_CODE = { scout: 0, hunter: 1, drifter: 2 };
     var asteroidTargetCount = 0, asteroidRespawnTimer = 0;
     var last = performance.now();
     var touchFiring = false;
@@ -484,6 +516,8 @@
     function resetRound() {
       bullets.length = 0; particles.length = 0; asteroids.length = 0; ships.length = 0; drones.length = 0;
       hits = 0; droneTargetCount = 0;
+      runTimeMs = 0; scoreEvents = []; gameOver = false;
+      scoreOverlay.hidden = true;
       if (mode === 'duel') {
         ships.push(createShip(1, W*.28, H*.52, 0, '#f7f7f4'));
         ships.push(createShip(2, W*.72, H*.48, Math.PI, '#a9d5ff'));
@@ -755,6 +789,19 @@
       }
       s.lives=Math.max(0,s.lives-1);
       updateHud();
+      if(mode!=='duel'&&s.id===1&&s.lives<=0&&!gameOver){
+        gameOver=true;
+        setTimeout(function(){if(gameOver&&running)showScorePanel();},900);
+      }
+    }
+
+    function showScorePanel(){
+      scoreSummary.textContent='HITS  '+hits;
+      scoreOverlay.hidden=false;
+      scoreMount.innerHTML='';
+      try{
+        if(window.ArcadeScores)window.ArcadeScores.mountScorePanel(scoreMount,{game:'space-combat',events:scoreEvents.slice(),scoreText:String(hits)});
+      }catch(e){/* scores must never break the game */}
     }
 
     function respawnShip(s) {
@@ -764,7 +811,7 @@
     }
 
     function handleShip(s, dt) {
-      if (!s.alive) { s.respawn-=dt; if(s.respawn<=0) respawnShip(s); return; }
+      if (!s.alive) { if(gameOver)return; s.respawn-=dt; if(s.respawn<=0) respawnShip(s); return; }
       var left=false,right=false,thrust=false,fire=false;
       if (s.id===1) {
         if(mode==='touch') {
@@ -806,6 +853,7 @@
     }
 
     function update(dt) {
+      if(mode!=='duel'&&!gameOver)runTimeMs+=dt*1000;
       for(var i=0;i<ships.length;i++) handleShip(ships[i],dt);
       touchFiring=false;
 
@@ -821,7 +869,8 @@
           for(var q=drones.length-1;q>=0;q--){
             var targetDrone=drones[q];
             if(targetDrone.alive&&directDist2(b,targetDrone)<(targetDrone.radius+4)*(targetDrone.radius+4)){
-              burst(targetDrone.x,targetDrone.y,'#f5f7f6',28,135,1.4);playExplosion(.7,1.5);hits++;
+              burst(targetDrone.x,targetDrone.y,'#f5f7f6',28,135,1.4);playExplosion(.7,1.5);
+              if(!gameOver){hits++;scoreEvents.push({t:Math.round(runTimeMs),k:DRONE_TYPE_CODE[targetDrone.personality.name]||0});}
               targetDrone.alive=false;targetDrone.respawn=.9+Math.random()*.75;hit=true;updateHud();break;
             }
           }
@@ -974,7 +1023,7 @@
     }
 
     function setPaused(value){
-      if(!running)return;paused=value;pauseOverlay.hidden=!paused;
+      if(!running||gameOver)return;paused=value;pauseOverlay.hidden=!paused;
       if(paused){keys=Object.create(null);touchSteer.left=false;touchSteer.right=false;touchSteer.thrust=false;touchSteer.fire=false;}
       last=performance.now();
     }
@@ -997,7 +1046,7 @@
     }
 
     function backToModes(){
-      running=false;paused=false;mode=null;ships.length=0;bullets.length=0;particles.length=0;drones.length=0;droneTargetCount=0;
+      running=false;paused=false;mode=null;gameOver=false;scoreOverlay.hidden=true;ships.length=0;bullets.length=0;particles.length=0;drones.length=0;droneTargetCount=0;
       if(orientationCheckTimer){clearTimeout(orientationCheckTimer);orientationCheckTimer=null;}
       touchSteer.left=false;touchSteer.right=false;touchSteer.thrust=false;touchSteer.fire=false;touchControlMode='controls';
       pauseOverlay.hidden=true;startOverlay.hidden=false;hud.classList.remove('visible');menuBtn.classList.remove('visible');soundBtn.classList.remove('visible');droneBtn.classList.remove('visible');shootBtn.classList.remove('visible');touchControls.classList.remove('visible');orientationStatus.textContent='';touchFallbackBtn.classList.remove('visible');draw();
@@ -1087,7 +1136,9 @@
     });
 
     addEventListener('keydown',function(e){
+      if(e.target&&(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA'))return;
       primeAudioGesture();
+      if(gameOver&&e.code==='KeyR'){resetRound();return;}
       if(['ArrowUp','ArrowLeft','ArrowRight','Slash','Space','KeyW','KeyA','KeyD','KeyF','KeyE','Escape','KeyR','KeyM'].indexOf(e.code)>=0)e.preventDefault();
       if(e.code==='Escape'){if(running)setPaused(!paused);return;}
       if(paused&&e.code==='KeyM'){backToModes();return;}
@@ -1134,11 +1185,20 @@
     touchButton.addEventListener('click',function(){unlockAudio(true);startTouchFallback();});
     tiltExperimentBtn.addEventListener('click',askOrientationAndStart);
     touchFallbackBtn.addEventListener('click',startTouchFallback);
+    playAgainBtn.addEventListener('click',function(){scoreOverlay.hidden=true;resetRound();last=performance.now();});
+    scoreModesBtn.addEventListener('click',function(){backToModes();});
     splitShipBtn.addEventListener('click',function(){chooseShip('split');});
     stealthShipBtn.addEventListener('click',function(){chooseShip('stealth');});
 
     resize();draw();requestAnimationFrame(loop);
   })();
+  </script>
+  <script type="module">
+    // Arcade high scores. If this module fails to load (offline, file://),
+    // the game runs exactly as before, just without the leaderboard.
+    import * as ArcadeScores from '../scores.js';
+    ArcadeScores.initScores();
+    window.ArcadeScores = ArcadeScores;
   </script>
 </body>
 </html>

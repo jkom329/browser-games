@@ -246,6 +246,7 @@
             <h1>Stay on the road.</h1>
             <p class="intro" id="overlayText">The track keeps coming and the barriers keep dropping. Steer left and right, hold your line, and see how long you last.</p>
             <div class="result" id="result" hidden></div>
+            <div id="scoreMount"></div>
             <button class="primary" id="startBtn" type="button">Start run</button>
           </div>
         </div>
@@ -286,6 +287,7 @@
       var soundBtn = document.getElementById('soundBtn');
       var scoreEl = document.getElementById('score');
       var bestEl = document.getElementById('best');
+      var scoreMount = document.getElementById('scoreMount');
       var leftBtn = document.getElementById('leftBtn');
       var rightBtn = document.getElementById('rightBtn');
 
@@ -297,6 +299,7 @@
       var obstacles = [], nextObstacle = 0;
       var left = false, right = false, dragging = false, dragTarget = W / 2;
       var soundOn = true, audio = null;
+      var scoreEvents = [], nextCheckpoint = 5;
       var rngSeed = 1;
 
       function random() {
@@ -316,6 +319,9 @@
 
       function reset() {
         elapsed = 0;
+        scoreEvents = [];
+        nextCheckpoint = 5;
+        scoreMount.innerHTML = '';
         distance = 0;
         carX = W / 2;
         carVX = 0;
@@ -373,7 +379,14 @@
         overlayText.textContent = cause === 'barrier' ? 'You clipped a barrier. Reset and read the next bend.' : 'The shoulder caught you. Reset and read the next bend.';
         startBtn.textContent = 'Run again';
         tone(180, .35, 'sawtooth', .06, 55);
-        setTimeout(function () { overlay.hidden = false; }, 260);
+        if (elapsed > 0) scoreEvents.push({ t: Math.round(elapsed * 1000), k: 1 });
+        var events = scoreEvents.slice();
+        setTimeout(function () {
+          overlay.hidden = false;
+          try {
+            if (window.ArcadeScores) window.ArcadeScores.mountScorePanel(scoreMount, { game: 'top-down-racer', events: events, scoreText: elapsed.toFixed(2) + ' s' });
+          } catch (e) { /* scores must never break the game */ }
+        }, 260);
       }
 
       function togglePause() {
@@ -382,6 +395,7 @@
           pauseBtn.textContent = 'Resume';
           overlayText.textContent = 'Run paused. Your time is safe until you continue.';
           result.hidden = true;
+          scoreMount.innerHTML = '';
           startBtn.textContent = 'Resume';
           overlay.hidden = false;
         } else if (state === 'paused') {
@@ -427,6 +441,10 @@
 
       function update(dt) {
         elapsed += dt;
+        while (nextCheckpoint <= elapsed) {
+          scoreEvents.push({ t: nextCheckpoint * 1000, k: 0 });
+          nextCheckpoint += 5;
+        }
         scoreEl.textContent = elapsed.toFixed(2) + ' s';
         var speed = 185 + Math.min(215, elapsed * 4.1);
         distance += speed * dt;
@@ -600,6 +618,7 @@
         if (key === 'ArrowRight' || key === 'd' || key === 'D') right = down;
       }
       window.addEventListener('keydown', function (e) {
+        if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
         if (['ArrowLeft','ArrowRight','a','A','d','D','p','P','Escape',' ','Enter'].indexOf(e.key) >= 0) e.preventDefault();
         setKey(e.key, true);
         if (!e.repeat && (e.key === 'p' || e.key === 'P' || e.key === 'Escape')) togglePause();
@@ -646,6 +665,13 @@
       lastTime = performance.now();
       requestAnimationFrame(frame);
     }());
+  </script>
+  <script type="module">
+    // Arcade high scores. If this module fails to load (offline, file://),
+    // the game runs exactly as before, just without the leaderboard.
+    import * as ArcadeScores from '../scores.js';
+    ArcadeScores.initScores();
+    window.ArcadeScores = ArcadeScores;
   </script>
 </body>
 </html>

@@ -1,0 +1,330 @@
+// scores.js — arcade high scores for the browser games.
+//
+// Design: a score number is never submitted. The game submits an event log
+// (millisecond timestamps of scoring moments + a type code per event) and
+// the score is derived from that log wherever it is displayed. See SCORES.md.
+//
+//   import { initScores, submitScore, fetchLeaderboard, mountScorePanel }
+//     from '../scores.js';
+//
+// Everything here fails soft: if Firebase is unreachable or unconfigured,
+// submit/fetch reject and the UI helper shows an "offline" note. The games
+// must never break because scores failed.
+
+// ---------------------------------------------------------------------------
+// Firebase config — PLACEHOLDER. Swap in the real web config from the
+// Firebase console (Project settings > Your apps > Web app) when the
+// project exists. This is the ONLY place the config lives; games call
+// initScores() with no argument to use it.
+// ---------------------------------------------------------------------------
+export const FIREBASE_CONFIG = {
+  apiKey: 'REPLACE_ME_API_KEY',
+  authDomain: 'REPLACE_ME.firebaseapp.com',
+  projectId: 'REPLACE_ME',
+  storageBucket: 'REPLACE_ME.appspot.com',
+  messagingSenderId: 'REPLACE_ME',
+  appId: 'REPLACE_ME',
+};
+
+const SDK_VERSION = '10.14.1';
+const SDK_BASE = `https://www.gstatic.com/firebasejs/${SDK_VERSION}/`;
+
+// Friction only, not a secret: anyone can read this file. The chain makes
+// casual tampering visible at display time; it does not prove honest play.
+const CHAIN_SALT = 'jkom-arcade-v1';
+
+// Firestore rules enforce an average gap of >= 100 ms between events
+// (span check). Legitimate play can bunch events tighter than that in
+// bursts (e.g. two Space Combat bullets landing almost together), so
+// timestamps are spacing-normalized before submit: order and count are
+// preserved, later events are pushed forward only as much as needed.
+const MIN_AVG_GAP_MS = 100;
+const MAX_EVENTS = 2000;
+// Leaderboard reads pull the most recent docs and derive/sort client-side,
+// because the derived score is not a stored field Firestore can order by.
+const FETCH_SCAN_LIMIT = 500;
+
+// Point values per event type code, per game. Racer's score is time-based
+// (last event timestamp), so it has no point table.
+export const POINT_VALUES = {
+  'space-combat': { 0: 1, 1: 1, 2: 1 }, // 0 scout, 1 hunter, 2 drifter drone
+};
+
+export function deriveScore(game, events, types) {
+  if (!events || events.length === 0) return 0;
+  if (game === 'top-down-racer') return events[events.length - 1] / 1000; // seconds survived
+  const table = POINT_VALUES[game] || {};
+  let total = 0;
+  for (let i = 0; i < events.length; i++) total += table[types[i]] ?? 0;
+  return total;
+}
+
+export function formatScore(game, score) {
+  return game === 'top-down-racer' ? score.toFixed(2) + ' s' : String(score);
+}
+
+// events: [{ t: msSinceStart, k: typeCode }, ...]
+// Returns parallel { events: [ms...], types: [int...] } sorted by time and
+// spacing-normalized so (last - first) >= (count - 1) * MIN_AVG_GAP_MS.
+export function normalizeEvents(events) {
+  const clean = (events || [])
+    .filter((e) => e && Number.isFinite(e.t))
+    .map((e) => ({ t: Math.max(0, Math.round(e.t)), k: e.k | 0 }))
+    .sort((a, b) => a.t - b.t)
+    .slice(0, MAX_EVENTS);
+  for (let i = 1; i < clean.length; i++) {
+    const floor = clean[0].t + i * MIN_AVG_GAP_MS;
+    if (clean[i].t < floor) clean[i].t = floor;
+  }
+  return { events: clean.map((e) => e.t), types: clean.map((e) => e.k) };
+}
+
+export function canonicalString(game, initials, events, types) {
+  const parts = events.map((t, i) => `${t}:${types[i]}`);
+  return `${CHAIN_SALT}|${game}|${initials}|${parts.join(',')}`;
+}
+
+export async function computeChain(game, initials, events, types) {
+  const data = new TextEncoder().encode(canonicalString(game, initials, events, types));
+  const digest = await crypto.subtle.digest('SHA-256', data);
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+// ---------------------------------------------------------------------------
+// Firebase wiring (lazy: SDK is only fetched on first use)
+// ---------------------------------------------------------------------------
+let config = FIREBASE_CONFIG;
+let fbPromise = null;
+
+export function initScores(cfg) {
+  if (cfg) config = cfg;
+  return isConfigured();
+}
+
+export function isConfigured() {
+  return !!(config && config.apiKey && !String(config.apiKey).startsWith('REPLACE_ME'));
+}
+
+async function loadFirebase() {
+  if (!isConfigured()) throw new Error('scores-not-configured');
+  if (!fbPromise) {
+    fbPromise = (async () => {
+      const [appMod, authMod, fsMod] = await Promise.all([
+        import(SDK_BASE + 'firebase-app.js'),
+        import(SDK_BASE + 'firebase-auth.js'),
+        import(SDK_BASE + 'firebase-firestore.js'),
+      ]);
+      const app = appMod.initializeApp(config);
+      return {
+        auth: authMod.getAuth(app),
+        db: fsMod.getFirestore(app),
+        signInAnonymously: authMod.signInAnonymously,
+        collection: fsMod.collection,
+        addDoc: fsMod.addDoc,
+        getDocs: fsMod.getDocs,
+        query: fsMod.query,
+        orderBy: fsMod.orderBy,
+        limit: fsMod.limit,
+        serverTimestamp: fsMod.serverTimestamp,
+      };
+    })();
+    // Don't cache a failed load forever; a later retry may succeed.
+    fbPromise.catch(() => { fbPromise = null; });
+  }
+  return fbPromise;
+}
+
+// Submit an event log. events: [{ t, k }, ...]. Resolves to
+// { id, initials, game, score } on success; rejects on any failure.
+export async function submitScore(game, initials, events) {
+  const cleanInitials = String(initials || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3);
+  if (cleanInitials.length !== 3) throw new Error('initials-must-be-3-chars');
+  const norm = normalizeEvents(events);
+  if (norm.events.length === 0) throw new Error('no-events');
+  const chain = await computeChain(game, cleanInitials, norm.events, norm.types);
+  const fb = await loadFirebase();
+  if (!fb.auth.currentUser) await fb.signInAnonymously(fb.auth);
+  const ref = await fb.addDoc(fb.collection(fb.db, 'scores'), {
+    initials: cleanInitials,
+    game,
+    events: norm.events,
+    types: norm.types,
+    chain,
+    createdAt: fb.serverTimestamp(),
+  });
+  return { id: ref.id, initials: cleanInitials, game, score: deriveScore(game, norm.events, norm.types) };
+}
+
+// Returns up to `limit` entries { id, initials, score, createdAt } sorted by
+// derived score desc. Entries whose hash chain doesn't recompute are hidden.
+// Reads are public; no sign-in. Rejects if Firebase is unreachable.
+export async function fetchLeaderboard(game, limit = 10) {
+  const fb = await loadFirebase();
+  const q = fb.query(
+    fb.collection(fb.db, 'scores'),
+    fb.orderBy('createdAt', 'desc'),
+    fb.limit(FETCH_SCAN_LIMIT),
+  );
+  const snap = await fb.getDocs(q);
+  const entries = [];
+  for (const doc of snap.docs) {
+    const d = doc.data();
+    if (d.game !== game) continue;
+    if (!Array.isArray(d.events) || !Array.isArray(d.types)) continue;
+    if (d.events.length !== d.types.length || d.events.length === 0) continue;
+    const expected = await computeChain(d.game, d.initials, d.events, d.types);
+    if (expected !== d.chain) continue; // tampered or malformed: never render
+    entries.push({
+      id: doc.id,
+      initials: d.initials,
+      score: deriveScore(game, d.events, d.types),
+      createdAt: d.createdAt && d.createdAt.toDate ? d.createdAt.toDate() : null,
+    });
+  }
+  entries.sort((a, b) => b.score - a.score);
+  return entries.slice(0, limit);
+}
+
+// ---------------------------------------------------------------------------
+// UI helper: initials entry + top-10 leaderboard, mountable in any overlay.
+// Styling inherits the host game's font/colors (currentColor) so it matches
+// both the dark Space Combat panel and the light Racer overlay.
+// ---------------------------------------------------------------------------
+let stylesInjected = false;
+function injectStyles() {
+  if (stylesInjected || typeof document === 'undefined') return;
+  stylesInjected = true;
+  const style = document.createElement('style');
+  style.textContent = `
+    .arcade-scores { margin: 18px auto 0; max-width: 340px; text-align: center; font-size: 12px; }
+    .arcade-scores .as-title { letter-spacing: .14em; font-size: 10px; opacity: .65; margin: 0 0 10px; text-transform: uppercase; }
+    .arcade-scores .as-entry { display: flex; gap: 8px; justify-content: center; align-items: stretch; }
+    .arcade-scores input {
+      width: 92px; padding: 9px 6px; text-align: center; font: inherit; font-size: 18px;
+      letter-spacing: .35em; text-transform: uppercase; color: inherit;
+      background: transparent; border: 1px solid currentColor; border-radius: 0; outline: none;
+    }
+    .arcade-scores button {
+      font: inherit; font-size: 11px; letter-spacing: .08em; text-transform: uppercase;
+      padding: 9px 14px; color: inherit; background: transparent;
+      border: 1px solid currentColor; border-radius: 0; cursor: pointer;
+    }
+    .arcade-scores button:disabled { opacity: .45; cursor: default; }
+    .arcade-scores .as-skip { border-color: transparent; opacity: .65; }
+    .arcade-scores .as-status { min-height: 16px; margin: 8px 0 0; font-size: 11px; opacity: .7; }
+    .arcade-scores ol { list-style: none; margin: 10px 0 0; padding: 0; text-align: left; }
+    .arcade-scores li {
+      display: flex; justify-content: space-between; gap: 16px;
+      padding: 5px 8px; border-top: 1px solid currentColor; border-top-color: color-mix(in srgb, currentColor 25%, transparent);
+      font-variant-numeric: tabular-nums;
+    }
+    .arcade-scores li.as-you { font-weight: 700; outline: 1px solid currentColor; outline-offset: -1px; }
+    .arcade-scores .as-rank { opacity: .55; margin-right: 10px; }
+  `;
+  document.head.appendChild(style);
+}
+
+export async function renderLeaderboard(container, game, highlightId) {
+  injectStyles();
+  container.innerHTML = '<p class="as-title">High scores</p><p class="as-status">Loading…</p>';
+  let entries;
+  try {
+    entries = await fetchLeaderboard(game, 10);
+  } catch (e) {
+    container.innerHTML = '<p class="as-title">High scores</p><p class="as-status">Leaderboard offline.</p>';
+    return [];
+  }
+  if (entries.length === 0) {
+    container.innerHTML = '<p class="as-title">High scores</p><p class="as-status">No scores yet — be the first.</p>';
+    return entries;
+  }
+  const rows = entries.map((e, i) =>
+    `<li${e.id === highlightId ? ' class="as-you"' : ''}>` +
+    `<span><span class="as-rank">${i + 1}.</span>${e.initials}</span>` +
+    `<span>${formatScore(game, e.score)}</span></li>`).join('');
+  container.innerHTML = `<p class="as-title">High scores</p><ol>${rows}</ol>`;
+  return entries;
+}
+
+// Full game-over panel: initials entry (if events non-empty), submit/skip,
+// then the leaderboard with the player's entry highlighted.
+// opts: { game, events, scoreText } — scoreText optional, shown in the title.
+export function mountScorePanel(container, opts) {
+  injectStyles();
+  const { game, events } = opts;
+  container.innerHTML = '';
+  container.className = 'arcade-scores';
+  const board = document.createElement('div');
+
+  if (!events || events.length === 0) {
+    container.appendChild(board);
+    renderLeaderboard(board, game, null);
+    return;
+  }
+
+  const title = document.createElement('p');
+  title.className = 'as-title';
+  title.textContent = opts.scoreText ? `Score ${opts.scoreText} — enter initials` : 'Enter your initials';
+  const entry = document.createElement('div');
+  entry.className = 'as-entry';
+  const input = document.createElement('input');
+  input.maxLength = 3;
+  input.placeholder = 'ABC';
+  input.setAttribute('aria-label', 'Your initials, 3 characters');
+  input.autocomplete = 'off';
+  input.autocapitalize = 'characters';
+  try { input.value = localStorage.getItem('arcade-initials') || ''; } catch (e) {}
+  const submitBtn = document.createElement('button');
+  submitBtn.type = 'button';
+  submitBtn.textContent = 'Submit';
+  const skipBtn = document.createElement('button');
+  skipBtn.type = 'button';
+  skipBtn.className = 'as-skip';
+  skipBtn.textContent = 'Skip';
+  const status = document.createElement('p');
+  status.className = 'as-status';
+  entry.append(input, submitBtn, skipBtn);
+  container.append(title, entry, status, board);
+
+  input.addEventListener('input', () => {
+    input.value = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3);
+  });
+
+  let done = false;
+  async function finish(highlightId) {
+    if (done) return;
+    done = true;
+    entry.remove();
+    title.textContent = 'High scores';
+    await renderLeaderboard(board, game, highlightId);
+    title.remove(); // renderLeaderboard supplies its own title
+  }
+
+  async function doSubmit() {
+    const initials = input.value.trim().toUpperCase();
+    if (initials.length !== 3) { status.textContent = 'Enter 3 characters (A–Z, 0–9).'; input.focus(); return; }
+    submitBtn.disabled = true; skipBtn.disabled = true;
+    status.textContent = 'Submitting…';
+    try {
+      const res = await submitScore(game, initials, events);
+      try { localStorage.setItem('arcade-initials', initials); } catch (e) {}
+      status.textContent = 'Score posted.';
+      input.blur();
+      await finish(res.id);
+    } catch (e) {
+      status.textContent = 'Could not post score (offline?).';
+      submitBtn.disabled = false; skipBtn.disabled = false;
+      renderLeaderboard(board, game, null);
+    }
+  }
+
+  submitBtn.addEventListener('click', doSubmit);
+  skipBtn.addEventListener('click', () => { input.blur(); finish(null); });
+  input.addEventListener('keydown', (e) => {
+    e.stopPropagation(); // keep game key handlers (restart/steer) out of typing
+    if (e.key === 'Enter') { e.preventDefault(); doSubmit(); }
+  });
+  // Show the current board under the entry form right away.
+  renderLeaderboard(board, game, null);
+  setTimeout(() => { try { input.focus({ preventScroll: true }); } catch (e) {} }, 60);
+}
