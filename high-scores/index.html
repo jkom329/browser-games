@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>High scores — Browser Games</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Georgia, 'Times New Roman', serif; background: #101014; color: #e8e4da; }
+  a { color: #d8b56b; }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 48px 24px 64px; }
+  header { border-bottom: 1px solid #2c2c33; padding-bottom: 28px; margin-bottom: 8px; }
+  .kicker { font-family: 'Courier New', monospace; font-size: 12px; letter-spacing: 3px; text-transform: uppercase; color: #9a958a; margin: 0 0 14px; }
+  h1 { font-size: 40px; line-height: 1.15; margin: 0 0 18px; font-weight: normal; }
+  .intro { line-height: 1.55; color: #c9c4b8; margin: 0; }
+  .back { font-family: 'Courier New', monospace; font-size: 14px; text-decoration: none; border-bottom: 1px solid #d8b56b; padding-bottom: 2px; }
+  .board { border-top: 1px solid #2c2c33; padding: 22px 14px 26px; margin: 0 -14px; scroll-margin-top: 24px; }
+  .board h2 { margin: 0 0 4px; font-size: 26px; font-weight: normal; }
+  .board .how { margin: 0 0 12px; line-height: 1.55; color: #c9c4b8; }
+  .play { font-family: 'Courier New', monospace; font-size: 14px; text-decoration: none; border: 1px solid #d8b56b; padding: 6px 14px; display: inline-block; margin-bottom: 16px; }
+  .play:hover { background: #d8b56b; color: #101014; }
+  .board .arcade-scores { margin: 0; max-width: 380px; text-align: left; font-size: 15px; font-family: 'Courier New', monospace; }
+  .board .arcade-scores .as-title { display: none; }
+  .board .arcade-scores .as-status { font-size: 13px; color: #9a958a; }
+  @keyframes board-pulse {
+    0% { background: rgba(216, 181, 107, .22); box-shadow: inset 0 0 0 1px #d8b56b; }
+    100% { background: transparent; box-shadow: inset 0 0 0 1px transparent; }
+  }
+  .board.highlight { animation: board-pulse 2.4s ease-out 1; }
+  footer { border-top: 1px solid #2c2c33; margin-top: 52px; padding-top: 20px; font-family: 'Courier New', monospace; font-size: 13px; color: #9a958a; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="kicker"><a class="back" href="../">← Portfolio</a></p>
+    <h1>High scores.</h1>
+    <p class="intro">Arcade boards for every game — three-letter initials, top 10 each. Scores are derived from each run's event log, not submitted as numbers.</p>
+  </header>
+
+  <section class="board" id="space-combat">
+    <h2>Space Combat</h2>
+    <p class="how">Drone kills in a single run.</p>
+    <a class="play" href="../space-combat/">Play</a>
+    <div class="arcade-scores" data-game="space-combat"></div>
+  </section>
+
+  <section class="board" id="pong">
+    <h2>Pong</h2>
+    <p class="how">Points against the AI, plus a bonus for winning the match.</p>
+    <a class="play" href="../pong/">Play</a>
+    <div class="arcade-scores" data-game="pong"></div>
+  </section>
+
+  <section class="board" id="nim">
+    <h2>Nim</h2>
+    <p class="how">Longest win streak against the computer.</p>
+    <a class="play" href="../nim/">Play</a>
+    <div class="arcade-scores" data-game="nim"></div>
+  </section>
+
+  <section class="board" id="marine-tactics">
+    <h2>Marine Tactics</h2>
+    <p class="how">Enemy marines killed, plus a bonus per marine surviving a win.</p>
+    <a class="play" href="../marine-tactics/">Play</a>
+    <div class="arcade-scores" data-game="marine-tactics"></div>
+  </section>
+
+  <section class="board" id="reaper-tactics">
+    <h2>Reaper Tactics</h2>
+    <p class="how">Single player: zergling kills, remaining health, and clear time against par.</p>
+    <a class="play" href="../reaper-tactics/">Play</a>
+    <div class="arcade-scores" data-game="reaper-tactics"></div>
+  </section>
+
+  <section class="board" id="marine-splitting">
+    <h2>Marine Splitting</h2>
+    <p class="how">Banelings shot down, remaining squad health, and clear time against par.</p>
+    <a class="play" href="../marine-splitting/">Play</a>
+    <div class="arcade-scores" data-game="marine-splitting"></div>
+  </section>
+
+  <section class="board" id="top-down-racer">
+    <h2>Top-Down Racer</h2>
+    <p class="how">Longest survival time on the track.</p>
+    <a class="play" href="../top-down-racer/">Play</a>
+    <div class="arcade-scores" data-game="top-down-racer"></div>
+  </section>
+
+  <footer>
+    Source for every game: <a href="https://github.com/jkom329/browser-games">github.com/jkom329/browser-games</a>
+  </footer>
+</div>
+<script type="module">
+  const boards = [...document.querySelectorAll('.arcade-scores[data-game]')];
+  boards.forEach((b) => { b.innerHTML = '<p class="as-status">Loading…</p>'; });
+
+  (async () => {
+    let scores;
+    try {
+      scores = await import('../scores.js');
+    } catch (e) {
+      boards.forEach((b) => { b.innerHTML = '<p class="as-status">Leaderboard offline.</p>'; });
+      return;
+    }
+    // Each board loads independently; renderLeaderboard handles its own
+    // empty/offline states, so one failure never blanks the page.
+    await Promise.all(boards.map((b) =>
+      scores.renderLeaderboard(b, b.dataset.game, null).catch(() => {
+        b.innerHTML = '<p class="as-status">Leaderboard offline.</p>';
+      })));
+  })();
+
+  function highlightFromHash() {
+    const id = decodeURIComponent(location.hash.slice(1));
+    if (!id) return;
+    const section = document.getElementById(id);
+    if (!section || !section.classList.contains('board')) return;
+    section.scrollIntoView({ block: 'start' });
+    section.classList.remove('highlight');
+    void section.offsetWidth; // restart the pulse animation
+    section.classList.add('highlight');
+  }
+  window.addEventListener('hashchange', highlightFromHash);
+  highlightFromHash();
+</script>
+</body>
+</html>

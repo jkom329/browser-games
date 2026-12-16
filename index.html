@@ -39,6 +39,8 @@
   .scores-modal .arcade-scores .as-status { font-size: 13px; color: #9a958a; }
   .scores-close { font-family: 'Courier New', monospace; font-size: 13px; background: none; color: #d8b56b; border: 1px solid #d8b56b; padding: 6px 14px; margin-top: 18px; cursor: pointer; }
   .scores-close:hover { background: #d8b56b; color: #101014; }
+  .scores-all { font-family: 'Courier New', monospace; font-size: 13px; margin-left: 16px; }
+  .games-scores-link { font-family: 'Courier New', monospace; font-size: 13px; letter-spacing: 0; text-transform: none; margin-left: 14px; }
   footer { border-top: 1px solid #2c2c33; margin-top: 52px; padding-top: 20px; font-family: 'Courier New', monospace; font-size: 13px; color: #9a958a; }
 </style>
 </head>
@@ -57,7 +59,7 @@
     </div>
   </header>
 
-  <h2 id="games">01 / Browser Games — seven playable builds</h2>
+  <h2 id="games">01 / Browser Games — seven playable builds<a class="games-scores-link" href="high-scores/">All high scores</a></h2>
 
   <div class="game">
     <h3>Space Combat</h3>
@@ -153,6 +155,7 @@
     <p class="scores-sub">Top 10</p>
     <div id="scores-board" class="arcade-scores"></div>
     <button type="button" class="scores-close" id="scores-close">Close</button>
+    <a class="scores-all" id="scores-all" href="high-scores/">View all games' high scores</a>
   </div>
 </div>
 <script type="module">
@@ -161,6 +164,7 @@
   const heading = document.getElementById('scores-heading');
   const board = document.getElementById('scores-board');
   const closeBtn = document.getElementById('scores-close');
+  const allLink = document.getElementById('scores-all');
   let lastFocus = null;
 
   function closeScores() {
@@ -171,6 +175,7 @@
   async function openScores(game, title, btn) {
     lastFocus = btn;
     heading.textContent = title + ' — high scores';
+    allLink.href = 'high-scores/#' + game;
     board.innerHTML = '<p class="as-status">Loading…</p>';
     overlay.classList.add('open');
     modal.focus();
