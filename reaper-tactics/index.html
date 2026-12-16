@@ -559,13 +559,28 @@
         title=b?'Swarm cleared':'Squad lost';
         text=b?('You cleared the swarm with '+b+' reaper'+(b===1?'':'s')+' still standing.'):'The lings got their surrounds. Keep moving, throw KD8s into the pack, and use the cliffs.';
       }
+      // Victory score events: one per full 10 HP remaining across
+      // surviving reapers (type 1), plus a victory marker (type 2) so
+      // scores.js can derive the time bonus. Defeat logs kills only.
+      if(mode!=='duo'&&b){
+        var hpLeft=living('blue').reduce(function(n,u){return n+Math.max(0,u.hp)},0);
+        for(var hi=0;hi<Math.floor(hpLeft/10);hi++)scoreEvents.push({t:Math.round(clock*1000),k:1});
+        scoreEvents.push({t:Math.round(clock*1000),k:2});
+      }
       document.getElementById('resultTitle').textContent=title;
       document.getElementById('resultText').textContent=text;
       var scoreMount=document.getElementById('scoreMount');
       scoreMount.innerHTML='';
       try{
-        if(mode!=='duo'&&scoreEvents.length&&window.ArcadeScores)
-          window.ArcadeScores.mountScorePanel(scoreMount,{game:'reaper-tactics',events:scoreEvents.slice(),scoreText:String(scoreEvents.length)});
+        if(mode!=='duo'&&scoreEvents.length&&window.ArcadeScores){
+          var scoreText=String(scoreEvents.filter(function(e){return e.k===0}).length*100);
+          if(window.ArcadeScores.deriveBreakdown){
+            var norm=window.ArcadeScores.normalizeEvents(scoreEvents);
+            var bd=window.ArcadeScores.deriveBreakdown('reaper-tactics',norm.events,norm.types);
+            scoreText=bd.total+' (kills '+bd.kills+' · health '+bd.health+' · time '+bd.time+')';
+          }
+          window.ArcadeScores.mountScorePanel(scoreMount,{game:'reaper-tactics',events:scoreEvents.slice(),scoreText:scoreText});
+        }
       }catch(e){/* scores must never break the game */}
       result.classList.remove('hidden');
       statusEl.textContent=mode==='duo'?(b?'P1 victory':'P2 victory'):(b?'Victory':'Defeat');

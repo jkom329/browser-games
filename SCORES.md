@@ -40,8 +40,8 @@ that don't match, so tampered entries sit in the database but never render.
 |---|---|---|
 | Space Combat | one per drone kill; type 0 scout / 1 hunter / 2 drifter, 1 pt each | event count (= HITS) |
 | Top-Down Racer | checkpoint every 5 s survived (type 0) + final crash event (type 1) | last timestamp = survival seconds |
-| Reaper Tactics | one per zergling kill, single player only (type 0, 1 pt) | event count |
-| Marine Splitting | one per baneling shot/chain-killed (type 0, 1 pt; contact detonations don't score) + one per surviving marine on victory (type 1, 5 pts) | kills + 5 × survivors |
+| Reaper Tactics | one per zergling kill, single player only (type 0, 100 pts); on victory, one per full 10 HP remaining across surviving reapers (type 1, 10 pts) + victory marker (type 2, 0 pts) | kills + health + time bonus (below); defeat = kills only |
+| Marine Splitting | one per baneling shot/chain-killed (type 0, 100 pts; contact detonations don't score); on victory, one per full 10 HP remaining across surviving marines (type 1, 10 pts) + victory marker (type 2, 0 pts) | kills + health + time bonus (below); defeat = kills only |
 | Marine Tactics | one per enemy marine killed (type 0, 1 pt) + one per surviving friendly marine on victory (type 1, 5 pts) | kills + 5 × survivors |
 | Pong | one per point scored vs the AI (type 0, 1 pt) + one on match win (type 1, 5 pts); vs-AI mode only, local duel posts nothing | points + 5 if match won |
 | Nim | one per win in the current streak vs the AI (type 0, 1 pt), timestamps from streak start; panel offered at streak ≥ 2 (on the win, and again when the streak ends) | streak length |
@@ -51,12 +51,28 @@ their boards mix setups (a 1v4 clear and an 8v26 clear rank together).
 Accepted for now; if it starts to matter, encode the setup in event
 types or split the boards.
 
+**Time bonus (Reaper Tactics / Marine Splitting).** On a win you kill
+everything every time, so kills alone don't discriminate between runs.
+Victory therefore also scores remaining health (type 1 events above)
+and speed: clear time is the last kill event's timestamp, par scales
+with kills (Reaper: 15 s + 4 s/kill, so 1v4 par is 31 s; Splitting:
+5 s + 0.5 s/kill, so 12v24 par is 17 s — tuned from sims, where a bot
+clears 1v4 in ~11 s and a 12v24 bust in ~6 s), and the bonus is
+`max(0, par − clear) × 5` points. The type 2 marker is how derivation
+knows the run was a victory (a win with under 10 HP left appends no
+type 1 events, so health events alone can't signal it). The game-over
+panel shows the kills / health / time breakdown. Entries posted before
+this design (1-pt kills, per-survivor events) derive under the new
+values — no marker, so no time bonus; acceptable at current board size.
+
 **Spacing normalization.** Firestore rules enforce an average gap of
 ≥ 100 ms between events (the span check below). Legitimate play can bunch
 events tighter in bursts — two Space Combat bullets fired 160 ms apart can
 land almost together — so `scores.js` pushes later timestamps forward just
 enough to satisfy the span before submitting. Count and order are
-preserved; the derived score is unaffected.
+preserved; kill/health points are unaffected, and the time bonus moves
+only if kill timestamps themselves were bunched (the panel breakdown is
+computed post-normalization, so it always matches the board).
 
 **Reads.** The derived score isn't a stored field, so Firestore can't sort
 by it. `fetchLeaderboard` pulls the 500 most recent documents, filters to
