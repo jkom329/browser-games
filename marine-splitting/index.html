@@ -1,0 +1,652 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="theme-color" content="#111714" />
+  <link rel="icon" href="data:," />
+  <title>Marine Splitting</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
+    :root{
+      color-scheme:light dark;
+      --bg:#eef0e8; --panel:#f8f9f3; --ink:#151a17; --muted:#536057;
+      --line:#b9c0b6; --grid:rgba(27,50,38,.09); --blue:#126c8c; --blue2:#79d5ed;
+      --red:#a6372d; --red2:#ff9e83; --acid:#d2f05b; --shadow:rgba(18,27,21,.16);
+      --field:#cfd5c8; --field2:#bcc5b7; --cover:#68766a;
+    }
+    @media (prefers-color-scheme:dark){
+      :root{--bg:#0b100d;--panel:#121a15;--ink:#edf2e9;--muted:#a0aea3;--line:#344138;--grid:rgba(188,224,194,.08);--blue:#45bddd;--blue2:#b7eeff;--red:#ef705f;--red2:#ffc1b1;--acid:#d8f574;--shadow:rgba(0,0,0,.35);--field:#18211b;--field2:#202b23;--cover:#536156}
+    }
+    *{box-sizing:border-box}
+    html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font-family:"IBM Plex Mono",monospace;overflow-x:hidden}
+    body{min-height:100dvh;padding:clamp(10px,2vw,24px)}
+    button{font:inherit;color:inherit}
+    main{width:min(1180px,100%);margin:0 auto;display:grid;gap:10px}
+    .command-bar{display:grid;grid-template-columns:1fr auto 1fr;align-items:stretch;border:1px solid var(--line);background:var(--panel);box-shadow:0 12px 35px var(--shadow)}
+    .force{display:flex;align-items:center;gap:12px;padding:10px 14px;min-width:0}
+    .force.enemy{justify-content:flex-end;text-align:right}
+    .count{font-family:"Barlow Condensed",sans-serif;font-size:clamp(34px,5vw,58px);font-weight:700;line-height:.8;color:var(--blue)}
+    .enemy .count{color:var(--red)}
+    .force small,.round small{display:block;color:var(--muted);font-size:10px;letter-spacing:.12em;text-transform:uppercase}
+    .force strong{font-family:"Barlow Condensed",sans-serif;font-size:clamp(16px,2vw,22px);text-transform:uppercase;letter-spacing:.03em}
+    .round{display:grid;place-items:center;min-width:130px;padding:8px 16px;border-inline:1px solid var(--line);text-align:center}
+    #status{font-family:"Barlow Condensed",sans-serif;font-weight:600;font-size:18px;line-height:1.05;text-transform:uppercase}
+    .field-wrap{position:relative;background:var(--field);border:1px solid var(--line);box-shadow:0 14px 34px var(--shadow);overflow:hidden;min-height:390px}
+    canvas{display:block;width:100%;height:min(68dvh,690px);min-height:390px;touch-action:none;cursor:crosshair;background:var(--field)}
+    .briefing,.result{position:absolute;inset:0;display:flex;padding:14px;background:rgba(7,12,9,.72);z-index:5;overflow-y:auto}
+    .brief-card{width:min(720px,100%);margin:auto;background:var(--panel);border:1px solid var(--line);box-shadow:0 22px 70px rgba(0,0,0,.45);padding:clamp(18px,2.5vw,24px)}
+    .brief-card h1,.brief-card h2{font-family:"Barlow Condensed",sans-serif;font-size:clamp(36px,5.5vw,52px);line-height:.82;margin:0 0 10px;text-transform:uppercase;letter-spacing:-.02em}
+    .brief-card h2{font-size:clamp(32px,5vw,48px)}
+    .brief-card p{color:var(--muted);line-height:1.4;margin:0 0 10px;font-size:13px}
+    .orders{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border:1px solid var(--line);margin:12px 0}
+    .order{background:var(--panel);padding:9px 12px}
+    .order b{display:block;font-family:"Barlow Condensed",sans-serif;font-size:17px;text-transform:uppercase;margin-bottom:3px}
+    .order span{font-size:11px;color:var(--muted);line-height:1.35}
+    .primary{width:100%;border:0;background:var(--acid);color:#11180d;padding:14px 18px;font-weight:600;cursor:pointer;text-transform:uppercase;letter-spacing:.08em}
+    .primary:hover{filter:brightness(.95)}
+    .force-setup{border:1px solid var(--line);background:var(--panel);padding:9px 14px;margin:0 0 8px}
+    .force-setup .matchup{font-family:"Barlow Condensed",sans-serif;font-size:20px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;text-align:center;line-height:1.05;margin:0 0 6px}
+    .force-setup .matchup .vs{color:var(--muted);font-size:16px;margin:0 6px}
+    .force-setup .matchup .b{color:var(--blue)} .force-setup .matchup .r{color:var(--red)}
+    .count-row{display:grid;grid-template-columns:118px 28px 1fr 28px 34px;align-items:center;gap:8px;margin-top:5px}
+    .count-row label{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);line-height:1.3}
+    .count-row label b{display:block;font-family:"Barlow Condensed",sans-serif;font-size:16px;letter-spacing:.03em;color:var(--ink)}
+    .count-row .step{width:28px;height:28px;border:1px solid var(--line);background:transparent;cursor:pointer;font-size:16px;line-height:1;padding:0}
+    .count-row .step:hover{border-color:var(--ink)}
+    .count-row .step:disabled{opacity:.35;cursor:default}
+    .count-row output{font-family:"Barlow Condensed",sans-serif;font-size:24px;font-weight:700;text-align:center;line-height:1}
+    .count-row input[type=range]{width:100%;accent-color:var(--blue);margin:0}
+    .count-row.banes input[type=range]{accent-color:var(--red)}
+    .secondary{width:100%;border:1px solid var(--line);background:transparent;padding:11px 18px;cursor:pointer;text-transform:uppercase;letter-spacing:.08em;margin-top:10px;font-size:12px}
+    .controls{display:grid;grid-template-columns:minmax(220px,.6fr) 1fr;gap:10px}
+    .readout{border:1px solid var(--line);background:var(--panel);padding:11px 14px;display:flex;align-items:center;gap:10px;min-width:210px}
+    .mouse-guide{border:1px solid var(--line);background:var(--panel);display:flex;align-items:center;justify-content:flex-end;gap:18px;padding:9px 14px;color:var(--muted);font-size:10px;line-height:1.35}
+    .mouse-guide span{white-space:nowrap}.mouse-guide b{color:var(--ink);font-weight:600}
+    .mouse-icon{display:inline-grid;place-items:center;width:18px;height:24px;border:1px solid var(--line);border-radius:9px;vertical-align:middle;margin-right:5px;position:relative}
+    .mouse-icon::after{content:"";position:absolute;top:0;bottom:10px;left:50%;border-left:1px solid var(--line)}
+    .mouse-icon.left::before,.mouse-icon.right::before{content:"";position:absolute;top:3px;width:4px;height:5px;background:var(--blue)}
+    .mouse-icon.left::before{left:3px}.mouse-icon.right::before{right:3px}
+    .readout .pip{width:8px;height:8px;border-radius:50%;background:var(--blue);box-shadow:0 0 0 4px color-mix(in srgb,var(--blue) 18%,transparent)}
+    #selectionText{font-size:11px;color:var(--muted)}
+    #selectionText b{color:var(--ink)}
+    .hint{font-size:10px;color:var(--muted);line-height:1.45;text-align:center;padding:2px 12px 0}
+    .hidden{display:none!important}
+    @media(max-width:700px){
+      body{padding:8px}
+      main{gap:8px}
+      .command-bar{grid-template-columns:1fr 88px 1fr}
+      .force{padding:8px;gap:7px}.force small{display:none}.force strong{font-size:15px}.count{font-size:34px}.round{min-width:0;padding:6px}.round small{font-size:8px}#status{font-size:14px}
+      .field-wrap{min-height:430px}canvas{height:61dvh;min-height:430px}
+      .controls{grid-template-columns:1fr}.readout{min-width:0;justify-content:center}.mouse-guide{justify-content:center;gap:11px;padding:8px;font-size:9px}.mouse-guide span{white-space:normal}
+      .briefing,.result{padding:10px}.brief-card{padding:15px}.brief-card h1{font-size:36px;margin-bottom:9px}.brief-card h2{font-size:38px;margin-bottom:10px}.brief-card p{font-size:10px;line-height:1.35;margin-bottom:10px}.orders{grid-template-columns:1fr 1fr;margin:10px 0}.order{min-height:0;padding:8px}.order b{font-size:14px;margin-bottom:2px}.order span{font-size:8.5px;line-height:1.2}.primary{padding:11px}
+      .hint{display:none}
+      .force-setup{padding:9px 10px}.force-setup .matchup{font-size:19px;margin-bottom:4px}
+      .count-row{grid-template-columns:84px 26px 1fr 26px 28px;gap:6px;margin-top:6px}
+      .count-row .step{width:26px;height:26px}.count-row output{font-size:21px}.count-row label b{font-size:13px}
+    }
+    @media(max-width:390px){.field-wrap{min-height:390px}canvas{min-height:390px}.mouse-guide{display:grid;grid-template-columns:1fr 1fr;text-align:center}}
+    @media(min-width:701px) and (max-height:960px){
+      .briefing,.result{padding:10px}
+      .brief-card{padding:16px 22px}
+      .brief-card h1{font-size:40px;margin-bottom:8px}
+      .brief-card h2{font-size:38px;margin-bottom:8px}
+      .brief-card p{font-size:12px;line-height:1.35;margin-bottom:8px}
+      .orders{margin:8px 0}
+      .order{padding:7px 10px}
+      .order b{font-size:15px;margin-bottom:2px}
+      .order span{font-size:10.5px;line-height:1.3}
+      .force-setup{padding:8px 12px;margin-bottom:6px}
+      .force-setup .matchup{font-size:20px;margin-bottom:2px}
+      .count-row{margin-top:4px}
+      .count-row .step{width:26px;height:26px}
+      .count-row output{font-size:22px}
+      .count-row label b{font-size:14px}
+    }
+    @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+  </style>
+</head>
+<body>
+<main>
+  <section class="command-bar" aria-label="Battle status">
+    <div class="force"><span class="count" id="blueCount">12</span><span><small>Vanguard</small><strong>Your marines</strong></span></div>
+    <div class="round"><small>Field status</small><span id="status">Awaiting orders</span></div>
+    <div class="force enemy"><span><small>Hostile force</small><strong>Banelings</strong></span><span class="count" id="redCount">24</span></div>
+  </section>
+
+  <section class="field-wrap" id="fieldWrap">
+    <canvas id="battlefield" aria-label="Top-down tactical battlefield"></canvas>
+    <div class="briefing" id="briefing">
+      <div class="brief-card">
+        <h1>Marine Splitting</h1>
+        <p>The baneling bust is rolling in, and a clumped squad is a dead squad. Split your marines into small groups, stim, and focus fire — every baneling you pop at range is one that doesn't splash your whole line. They explode when they die, too, so don't let them die on top of you.</p>
+        <div class="orders">
+          <div class="order"><b>Mouse</b><span>Left-click / drag to select · right-click to move · A + click attack-move · right-click a baneling to focus fire</span></div>
+          <div class="order"><b>T — Stim</b><span>−10 HP for +50% move and attack speed for 11s. Stimmed marines outrun banelings; unstimmed ones don't.</span></div>
+          <div class="order"><b>Split!</b><span>Drag-select half the squad, send it one way; drag the other half the other way. One baneling should only ever splash one or two marines.</span></div>
+          <div class="order"><b>Chain reactions</b><span>Baneling splash hurts other banelings. Focus fire into the middle of the pack and they can set each other off.</span></div>
+        </div>
+        <div class="force-setup" aria-label="Force size">
+          <p class="matchup" id="matchup"><span class="b">12 marines</span><span class="vs">vs</span><span class="r">24 banelings</span></p>
+          <div class="count-row">
+            <label for="marineRange"><b>Marines</b>your squad</label>
+            <button class="step" id="marineMinus" aria-label="Fewer marines">−</button>
+            <input type="range" id="marineRange" min="1" max="24" step="1" value="12" aria-label="Number of marines" />
+            <button class="step" id="marinePlus" aria-label="More marines">+</button>
+            <output id="marineOut" for="marineRange">12</output>
+          </div>
+          <div class="count-row banes">
+            <label for="baneRange"><b>Banelings</b>the bust</label>
+            <button class="step" id="baneMinus" aria-label="Fewer banelings">−</button>
+            <input type="range" id="baneRange" min="1" max="40" step="1" value="24" aria-label="Number of banelings" />
+            <button class="step" id="banePlus" aria-label="More banelings">+</button>
+            <output id="baneOut" for="baneRange">24</output>
+          </div>
+        </div>
+        <button class="primary" id="startBtn">Hold the line</button>
+      </div>
+    </div>
+    <div class="result hidden" id="result">
+      <div class="brief-card">
+        <h2 id="resultTitle">Line held</h2>
+        <p id="resultText">The bust has been stopped.</p>
+        <button class="primary" id="restartBtn">Run it again</button>
+        <button class="secondary" id="setupBtn">Change setup</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="controls" aria-label="Command guide">
+    <div class="readout"><span class="pip"></span><span id="selectionText"><b>0 selected</b> · drag a box around marines</span></div>
+    <div class="mouse-guide">
+      <span><i class="mouse-icon left" aria-hidden="true"></i><b>Left:</b> select / drag box</span>
+      <span><i class="mouse-icon right" aria-hidden="true"></i><b>Right:</b> move (no firing)</span>
+      <span><b>A</b> + click: attack-move · <b>T</b> stim · <b>S</b> stop · <b>H</b> hold · <b>P</b> pause</span>
+    </div>
+  </section>
+  <div class="hint">Right-click a baneling to focus fire · right-click a friendly marine to follow · Shift-click adds to selection · Shift + right-click queues orders · double-click selects all marines · Ctrl + 1–3 control groups · Esc clears selection · banelings explode on contact and when killed</div>
+</main>
+<script>
+(function(){
+  'use strict';
+  var canvas=document.getElementById('battlefield'),ctx=canvas.getContext('2d');
+  var blueCount=document.getElementById('blueCount'),redCount=document.getElementById('redCount'),statusEl=document.getElementById('status');
+  var selectionText=document.getElementById('selectionText'),result=document.getElementById('result'),briefing=document.getElementById('briefing');
+  var world={w:1000,h:620}, units=[],bullets=[],particles=[],rings=[];
+  var selected=new Set(),running=false,paused=false,ended=false,last=0,clock=0,dpr=1;
+  var pointer={down:false,x:0,y:0,startX:0,startY:0,drag:false,shift:false};
+  var commandMode=null,commandPing=null,lastFriendlyClick={id:null,time:0},groups={},SIGHT=260,startMarines=12;
+  // Force sizes, chosen on the briefing screen. Default is a first
+  // baneling bust: 12 marines vs 24 banelings (Marine Tactics marines
+  // kill banelings about twice as fast as SC2 marines do relative to
+  // baneling HP, so an even-count bust never connects).
+  var MARINE_MIN=1,MARINE_MAX=24,BANE_MIN=1,BANE_MAX=40;
+  var counts={marines:12,banes:24};
+  function clampCount(v,min,max,fallback){v=Math.round(Number(v));if(!isFinite(v))return fallback;return Math.max(min,Math.min(max,v))}
+  try{
+    var savedCounts=JSON.parse(window.localStorage.getItem('marine-splitting-counts')||'null');
+    if(savedCounts){counts.marines=clampCount(savedCounts.marines,MARINE_MIN,MARINE_MAX,12);counts.banes=clampCount(savedCounts.banes,BANE_MIN,BANE_MAX,24)}
+  }catch(e){}
+  function saveCounts(){try{window.localStorage.setItem('marine-splitting-counts',JSON.stringify(counts))}catch(e){}}
+  function syncSetupUI(){
+    var m=counts.marines,b=counts.banes;
+    document.getElementById('marineRange').value=m;
+    document.getElementById('baneRange').value=b;
+    document.getElementById('marineOut').textContent=m;
+    document.getElementById('baneOut').textContent=b;
+    document.getElementById('marineMinus').disabled=m<=MARINE_MIN;
+    document.getElementById('marinePlus').disabled=m>=MARINE_MAX;
+    document.getElementById('baneMinus').disabled=b<=BANE_MIN;
+    document.getElementById('banePlus').disabled=b>=BANE_MAX;
+    document.getElementById('matchup').innerHTML='<span class="b">'+m+' marine'+(m===1?'':'s')+'</span><span class="vs">vs</span><span class="r">'+b+' baneling'+(b===1?'':'s')+'</span>';
+    if(!running){blueCount.textContent=m;redCount.textContent=b}
+  }
+  function setCounts(m,b){counts.marines=clampCount(m,MARINE_MIN,MARINE_MAX,counts.marines);counts.banes=clampCount(b,BANE_MIN,BANE_MAX,counts.banes);saveCounts();syncSetupUI()}
+  // SC2 stats at Marine Tactics scale: marine speed 3.15 -> 67 u/s
+  // (~21.3 u per speed point), weapon range 5 -> 148 (~29.6 u per range
+  // point). Marine is Marine Tactics' marine exactly: 100 HP, 20 damage,
+  // ~0.68s cooldown, stim -10 HP / +50% speed and fire rate / 11s.
+  // Baneling: 30 HP, speed 3.5 with Centrifugal Hooks (~74 u/s — faster
+  // than an unstimmed marine, slower than a stimmed one), damage
+  // 16 +19 vs Light = 35 vs marines, splash radius 2.2 (~65 u). It
+  // explodes on contact and when killed, and the splash damages other
+  // banelings, so packs chain-react.
+  var MARINE={hp:100,speed:67,range:148,damage:20,r:13};
+  var BANE={hp:30,speed:74,damage:35,splash:65,r:11};
+  var audio=null;
+  function initAudio(){
+    try{if(!audio)audio=new(window.AudioContext||window.webkitAudioContext)();if(audio.state==='suspended')audio.resume();}catch(e){}
+  }
+  function tone(type,freq,dur,vol,slide){
+    if(!audio||audio.state!=='running')return;
+    var o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime;
+    o.type=type;o.frequency.setValueAtTime(freq,t);o.frequency.exponentialRampToValueAtTime(Math.max(40,freq+(slide||0)),t+dur);
+    g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);
+    o.connect(g);g.connect(audio.destination);o.start(t);o.stop(t+dur);
+  }
+  function shootSound(){tone('square',210,.04,.02,-60)}
+  function hitSound(){tone('sawtooth',80,.1,.03,-30)}
+  function orderSound(){tone('sine',440,.055,.025,110)}
+  function stimSound(){tone('sine',520,.16,.04,420)}
+  function boomSound(){tone('sawtooth',55,.4,.08,-25)}
+
+  function resize(){
+    var r=canvas.getBoundingClientRect();dpr=Math.min(2,window.devicePixelRatio||1);canvas.width=Math.round(r.width*dpr);canvas.height=Math.round(r.height*dpr);ctx.setTransform(canvas.width/world.w,0,0,canvas.height/world.h,0,0);
+  }
+  window.addEventListener('resize',resize);
+
+  function makeMarine(i,count){
+    // centered grid on the west side at any count
+    var cols=count<=6?2:count<=16?3:4,rows=Math.ceil(count/cols),row=Math.floor(i/cols),col=i%cols;
+    var x=170+(col-(cols-1)/2)*46;
+    var y=world.h/2+(row-(rows-1)/2)*64+(col%2)*10;
+    return {id:'blue'+i,team:'blue',type:'marine',x:x,y:y,vx:0,vy:0,r:MARINE.r,hp:MARINE.hp,maxHp:MARINE.hp,speed:MARINE.speed,range:MARINE.range,sight:SIGHT,reload:Math.random()*.5,target:null,move:null,queue:[],follow:null,stim:0,walk:0,dead:false,angle:0,hold:false,flash:0,hit:0};
+  }
+  function makeBane(i,count){
+    // wide front on the east side so the bust arrives together instead
+    // of queueing up in depth; slight jitter so they don't roll in as a
+    // perfect grid
+    var cols=count<=6?2:3,rows=Math.ceil(count/cols),row=Math.floor(i/cols),col=i%cols;
+    var rowGap=Math.min(52,(world.h-90)/Math.max(1,rows-1||1));
+    var x=845+(col-(cols-1)/2)*46+(Math.random()-.5)*10;
+    var y=world.h/2+(row-(rows-1)/2)*rowGap+(Math.random()-.5)*8;
+    return {id:'red'+i,team:'red',type:'bane',x:x,y:y,vx:0,vy:0,r:BANE.r,hp:BANE.hp,maxHp:BANE.hp,speed:BANE.speed*(0.96+Math.random()*0.08),range:0,sight:SIGHT,reload:0,target:null,move:null,queue:[],follow:null,stim:0,walk:Math.random()*6,dead:false,angle:Math.PI,hold:false,flash:0,hit:0,aiTimer:Math.random()*.4,pulse:Math.random()*6};
+  }
+  function reset(){
+    units=[];bullets=[];particles=[];rings=[];
+    selected.clear();clock=0;ended=false;paused=false;running=true;commandMode=null;commandPing=null;last=performance.now();
+    startMarines=counts.marines;
+    for(var i=0;i<counts.marines;i++)units.push(makeMarine(i,counts.marines));
+    for(i=0;i<counts.banes;i++)units.push(makeBane(i,counts.banes));
+    briefing.classList.add('hidden');result.classList.add('hidden');updateHUD();draw();
+  }
+
+  function living(team){return units.filter(function(u){return !u.dead&&u.team===team});}
+  function dist(a,b){var dx=a.x-b.x,dy=a.y-b.y;return Math.sqrt(dx*dx+dy*dy)}
+  function nearestEnemy(u){
+    var best=null,bd=1e9;for(var i=0;i<units.length;i++){var v=units[i];if(!v.dead&&v.team!==u.team){var d=dist(u,v);if(d<bd){bd=d;best=v}}}return best;
+  }
+  function moveUnit(u,tx,ty,dt){
+    var dx=tx-u.x,dy=ty-u.y,d=Math.hypot(dx,dy);
+    if(d<4){u.vx=u.vy=0;return true}
+    var sp=u.speed*(u.stim>0?1.5:1);
+    var vx=dx/d*sp,vy=dy/d*sp;
+    u.x=Math.max(u.r,Math.min(world.w-u.r,u.x+vx*dt));
+    u.y=Math.max(u.r,Math.min(world.h-u.r,u.y+vy*dt));
+    u.vx=vx;u.vy=vy;
+    if(Math.abs(vx)+Math.abs(vy)>1){u.angle=Math.atan2(vy,vx);u.walk+=sp*dt*.1}
+    return false;
+  }
+  function spark(x,y,team){for(var i=0;i<6;i++){var a=Math.random()*Math.PI*2,s=35+Math.random()*90;particles.push({x:x,y:y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:.25+Math.random()*.3,team:team})}}
+  function damageUnit(v,amount){
+    if(v.dead)return;
+    v.hp-=amount;v.hit=.12;hitSound();spark(v.x,v.y,v.team);
+    if(v.hp<=0){
+      if(v.type==='bane')explode(v);else kill(v);
+    }
+  }
+  function kill(u){
+    u.dead=true;selected.delete(u.id);spark(u.x,u.y,u.team);
+    for(var i=0;i<8;i++)particles.push({x:u.x,y:u.y,vx:(Math.random()-.5)*120,vy:(Math.random()-.5)*120,life:.5+Math.random()*.5,team:u.team});
+    tone('sawtooth',90,.28,.05,-45);
+  }
+  // Baneling detonation: same splash whether it reaches a marine or is
+  // shot dead. Marines take the full 35 (16 +19 vs Light) over the full
+  // splash radius. Other banelings take 8, and only immediate neighbors
+  // — enough that a wounded pack chain-reacts and focus fire into the
+  // middle is rewarded, but a fresh pack doesn't delete itself from a
+  // single kill (full-strength chain splash cascades through the whole
+  // bust before it ever reaches the marines; verified in simulation).
+  function explode(u){
+    if(u.dead)return;
+    u.dead=true;selected.delete(u.id);
+    boomSound();
+    rings.push({x:u.x,y:u.y,r:BANE.splash,life:.32});
+    for(var i=0;i<26;i++){var a=Math.random()*Math.PI*2,s=50+Math.random()*230;particles.push({x:u.x,y:u.y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:.35+Math.random()*.5,team:'acid'})}
+    // collect victims first so chain explosions resolve cleanly.
+    // Marines take the full splash radius; banelings only chain from
+    // immediate neighbors, or one death deletes the whole pack.
+    var victims=units.filter(function(v){
+      if(v.dead||v===u)return false;
+      var reach=(v.type==='bane'?34:BANE.splash)+v.r;
+      return Math.hypot(v.x-u.x,v.y-u.y)<reach;
+    });
+    victims.forEach(function(v){damageUnit(v,v.type==='bane'?8:BANE.damage)});
+  }
+  function fire(u,t){
+    var a=Math.atan2(t.y-u.y,t.x-u.x);
+    bullets.push({x:u.x+Math.cos(a)*17,y:u.y+Math.sin(a)*17,vx:Math.cos(a)*440,vy:Math.sin(a)*440,team:u.team,life:1.25,damage:MARINE.damage,target:t});
+    u.reload=(.58+Math.random()*.2)/(u.stim>0?1.5:1);u.flash=.08;shootSound();
+  }
+  function updateMarine(u,dt){
+    if(u.follow){
+      var f=u.follow;
+      if(!f||f.dead){u.follow=null}
+      else{var fd=dist(u,f);if(fd>44)moveUnit(u,f.x,f.y,dt);else{u.vx=u.vy=0}}
+      return;
+    }
+    var explicit=u.target&&!u.target.dead?u.target:null;
+    if(!explicit)u.target=null;
+    if(u.move&&!u.move.attack&&!explicit&&!u.hold){if(moveUnit(u,u.move.x,u.move.y,dt)){u.move=null;nextQueued(u)}return}
+    var enemy=explicit||nearestEnemy(u),d=enemy?dist(u,enemy):1e9;
+    if(enemy&&d<=u.range){u.vx=u.vy=0;u.angle=Math.atan2(enemy.y-u.y,enemy.x-u.x);if(u.reload<=0)fire(u,enemy);return}
+    if(explicit&&!u.hold){
+      var a=Math.atan2(explicit.y-u.y,explicit.x-u.x),stop=Math.max(45,u.range*.78);
+      if(d>stop)moveUnit(u,explicit.x-Math.cos(a)*stop,explicit.y-Math.sin(a)*stop,dt);
+      else{u.vx=u.vy=0}
+      return;
+    }
+    if(u.move&&!u.hold){if(moveUnit(u,u.move.x,u.move.y,dt)){u.move=null;nextQueued(u)}return}
+    // Idle marines shoot what's in range but never chase — running toward
+    // banelings is how squads die, and positioning is the player's job
+    // in this drill. (Explicit focus-fire targets are still chased above.)
+    u.vx=u.vy=0;
+  }
+  function updateBane(u,dt){
+    // Commit to a marine; retarget on a timer with a slight pull toward
+    // clumps, so splitting sheds some banelings onto each group instead
+    // of the whole pack perfectly tracking one marine.
+    u.aiTimer-=dt;
+    if(!u.target||u.target.dead||u.aiTimer<=0){
+      u.aiTimer=.5+Math.random()*.5;
+      var best=null,bs=1e18;
+      units.forEach(function(v){
+        if(v.dead||v.team!=='blue')return;
+        var d=dist(u,v),clump=0;
+        units.forEach(function(w){if(!w.dead&&w.team==='blue'&&w!==v&&dist(v,w)<BANE.splash)clump++});
+        var score=d-clump*10+(u.target===v?-35:0); // stickiness: splitting has to work to shed them
+        if(score<bs){bs=score;best=v}
+      });
+      u.target=best;
+    }
+    if(!u.target){u.vx=u.vy=0;return}
+    if(dist(u,u.target)<=u.r+u.target.r+2){explode(u);return}
+    moveUnit(u,u.target.x,u.target.y,dt);
+  }
+  function separate(){
+    for(var i=0;i<units.length;i++)for(var j=i+1;j<units.length;j++){
+      var a=units[i],b=units[j];if(a.dead||b.dead)continue;
+      var dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1,min=a.r+b.r+2;
+      if(d<min){var p=(min-d)/2,nx=dx/d,ny=dy/d;
+        a.x-=nx*p;a.y-=ny*p;b.x+=nx*p;b.y+=ny*p;
+      }
+    }
+    units.forEach(function(u){u.x=Math.max(u.r,Math.min(world.w-u.r,u.x));u.y=Math.max(u.r,Math.min(world.h-u.r,u.y))});
+  }
+  function update(dt){
+    clock+=dt;if(commandPing){commandPing.life-=dt;if(commandPing.life<=0)commandPing=null}
+    for(var i=0;i<units.length;i++){
+      var u=units[i];if(u.dead)continue;
+      u.reload-=dt;u.flash=Math.max(0,u.flash-dt);u.hit=Math.max(0,u.hit-dt);
+      u.stim=Math.max(0,(u.stim||0)-dt);u.pulse=(u.pulse||0)+dt;
+      if(u.type==='bane')updateBane(u,dt);else updateMarine(u,dt);
+    }
+    separate();
+    // contact detonation after separation, so a baneling shoved into a
+    // marine by the pack still goes off
+    for(i=0;i<units.length;i++){
+      var bn=units[i];if(bn.dead||bn.type!=='bane')continue;
+      for(var j=0;j<units.length;j++){
+        var m=units[j];
+        if(!m.dead&&m.team==='blue'&&dist(bn,m)<=bn.r+m.r+2){explode(bn);break}
+      }
+    }
+    for(i=bullets.length-1;i>=0;i--){
+      var b=bullets[i];
+      if(b.target&&!b.target.dead){
+        var ta=Math.atan2(b.target.y-b.y,b.target.x-b.x),ca=Math.atan2(b.vy,b.vx);
+        var diff=((ta-ca+Math.PI*3)%(Math.PI*2))-Math.PI,turn=Math.max(-6*dt,Math.min(6*dt,diff));
+        var na=ca+turn,sp=Math.hypot(b.vx,b.vy);b.vx=Math.cos(na)*sp;b.vy=Math.sin(na)*sp;
+      }
+      b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;
+      var remove=b.life<=0||b.x<0||b.x>world.w||b.y<0||b.y>world.h;
+      for(var k=0;k<units.length&&!remove;k++){
+        var v=units[k];if(v.dead||v.team===b.team)continue;
+        if(Math.hypot(v.x-b.x,v.y-b.y)<v.r+3){damageUnit(v,b.damage);remove=true}
+      }
+      if(remove)bullets.splice(i,1);
+    }
+    for(i=particles.length-1;i>=0;i--){var p=particles[i];p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.96;p.vy*=.96;p.life-=dt;if(p.life<=0)particles.splice(i,1)}
+    for(i=rings.length-1;i>=0;i--){rings[i].life-=dt;if(rings[i].life<=0)rings.splice(i,1)}
+    updateHUD();checkEnd();
+  }
+  function checkEnd(){
+    if(ended)return;
+    var b=living('blue').length,r=living('red').length;
+    if(!b||!r){
+      ended=true;running=false;
+      var title,text;
+      if(b){
+        title='Line held';
+        text=b+' of '+startMarines+' marine'+(startMarines===1?'':'s')+' survived the bust. '+(b===startMarines?'Flawless — not a scratch on the squad.':b>=startMarines*.75?'Clean split.':b>=startMarines*.4?'Costly, but the line held.':'Barely. Split earlier, stim sooner.');
+      }else{
+        title='Squad wiped';
+        text='The bust connected. Split into small groups before contact, stim to outrun them, and focus fire into the pack — one baneling should only ever splash a marine or two.';
+      }
+      document.getElementById('resultTitle').textContent=title;
+      document.getElementById('resultText').textContent=text;
+      result.classList.remove('hidden');
+      statusEl.textContent=b?'Victory':'Defeat';
+    }
+  }
+  function updateHUD(){
+    blueCount.textContent=living('blue').length;redCount.textContent=living('red').length;
+    if(!ended)statusEl.textContent=paused?'Paused':running?'Engaged':'Awaiting orders';
+    var s=units.filter(function(u){return !u.dead&&selected.has(u.id)});
+    var avg=s.length?Math.round(s.reduce(function(n,u){return n+u.hp/u.maxHp},0)/s.length*100):0;
+    var st=s.filter(function(u){return u.stim>0}).length;
+    var held=s.length&&s.every(function(u){return u.hold});
+    selectionText.innerHTML='<b>'+s.length+' selected</b>'+(s.length?' · '+avg+'% avg health':'')+(st?' · '+st+' stimmed':'')+(held?' · holding position':'')+(!s.length?(commandMode==='attack'?' · choose attack-move point':' · drag a box around marines'):'');
+  }
+  function nextQueued(u){
+    if(!u.queue.length)return;
+    var o=u.queue.shift();
+    if(o.kind==='attack'){u.target=o.target;u.move=null}
+    else{u.move={x:o.x,y:o.y,attack:!!o.attack};u.target=null}
+    u.hold=false;
+  }
+  function selectedUnits(){
+    return units.filter(function(u){return !u.dead&&u.team==='blue'&&selected.has(u.id)});
+  }
+  function issueMove(x,y,attackMove,queue){
+    var list=selectedUnits();if(!list.length)return;
+    var cols=Math.ceil(Math.sqrt(list.length)),gap=34;
+    list.forEach(function(u,i){
+      var cx=i%cols,cy=Math.floor(i/cols);
+      var mx=Math.max(18,Math.min(world.w-18,x+(cx-(cols-1)/2)*gap));
+      var my=Math.max(18,Math.min(world.h-18,y+(cy-(Math.ceil(list.length/cols)-1)/2)*gap));
+      if(queue&&(u.move||u.target))u.queue.push({kind:'move',x:mx,y:my,attack:!!attackMove});
+      else{u.move={x:mx,y:my,attack:!!attackMove};u.target=null;u.queue=[]}
+      u.follow=null;u.hold=false;
+    });
+    commandPing={x:x,y:y,kind:attackMove?'attack':'move',life:.5};orderSound();
+  }
+  function issueAttack(target,queue){
+    var list=selectedUnits();if(!list.length)return;
+    list.forEach(function(u){
+      if(queue&&(u.move||u.target))u.queue.push({kind:'attack',target:target});
+      else{u.target=target;u.move=null;u.queue=[]}
+      u.follow=null;u.hold=false;
+    });
+    commandPing={x:target.x,y:target.y,kind:'attack',life:.5};orderSound();
+  }
+  function stimSelected(){
+    var did=false;
+    selectedUnits().forEach(function(u){if(u.hp>10){u.hp-=10;u.stim=11;did=true}});
+    if(did)stimSound();updateHUD();
+  }
+  function stopSelected(){selectedUnits().forEach(function(u){u.move=null;u.target=null;u.follow=null;u.queue=[];u.hold=false});orderSound()}
+  function holdSelected(){selectedUnits().forEach(function(u){u.move=null;u.target=null;u.follow=null;u.queue=[];u.hold=true});orderSound()}
+  function selectAll(){
+    selected.clear();
+    living('blue').forEach(function(u){selected.add(u.id)});updateHUD();
+  }
+  function pos(e){var r=canvas.getBoundingClientRect();return{x:(e.clientX-r.left)/r.width*world.w,y:(e.clientY-r.top)/r.height*world.h}}
+  function unitAt(p,team){var hit=null,hd=1e9;units.forEach(function(u){if(!u.dead&&(!team||u.team===team)){var d=Math.hypot(u.x-p.x,u.y-p.y);if(d<u.r+14&&d<hd){hit=u;hd=d}}});return hit}
+  canvas.addEventListener('pointerdown',function(e){initAudio();if(!running||paused||e.button!==0)return;var p=pos(e);pointer.down=true;pointer.x=pointer.startX=p.x;pointer.y=pointer.startY=p.y;pointer.drag=false;pointer.shift=e.shiftKey;canvas.setPointerCapture(e.pointerId)});
+  canvas.addEventListener('pointermove',function(e){if(!pointer.down)return;var p=pos(e);pointer.x=p.x;pointer.y=p.y;if(Math.hypot(p.x-pointer.startX,p.y-pointer.startY)>12)pointer.drag=true});
+  canvas.addEventListener('pointerup',function(e){
+    if(!pointer.down)return;var p=pos(e);pointer.down=false;
+    if(pointer.drag){
+      var x1=Math.min(pointer.startX,p.x),x2=Math.max(pointer.startX,p.x),y1=Math.min(pointer.startY,p.y),y2=Math.max(pointer.startY,p.y);
+      if(!pointer.shift)selected.clear();
+      units.forEach(function(u){if(!u.dead&&u.team==='blue'&&u.x>=x1&&u.x<=x2&&u.y>=y1&&u.y<=y2)selected.add(u.id)});
+      commandMode=null;orderSound();updateHUD();return;
+    }
+    var hit=unitAt(p),now=performance.now();
+    if(commandMode==='attack'){if(hit&&hit.team==='red')issueAttack(hit,e.shiftKey);else issueMove(p.x,p.y,true,e.shiftKey);commandMode=null;updateHUD();return}
+    if(hit&&hit.team==='blue'){
+      if(lastFriendlyClick.id===hit.id&&now-lastFriendlyClick.time<360&&!e.shiftKey){selectAll()}
+      else{if(!e.shiftKey)selected.clear();if(e.shiftKey&&selected.has(hit.id))selected.delete(hit.id);else selected.add(hit.id)}
+      lastFriendlyClick={id:hit.id,time:now};orderSound();updateHUD();return;
+    }
+    if(e.pointerType==='touch'&&selected.size){if(hit&&hit.team==='red')issueAttack(hit);else issueMove(p.x,p.y,false)}
+    else{selected.clear();commandMode=null;updateHUD()}
+  });
+  canvas.addEventListener('contextmenu',function(e){
+    e.preventDefault();initAudio();if(!running||paused)return;
+    var p=pos(e),hit=unitAt(p,'red');
+    if(hit){issueAttack(hit,e.shiftKey);updateHUD();return}
+    var friend=unitAt(p,'blue');
+    if(friend){var list=selectedUnits();if(list.length){list.forEach(function(u){if(u!==friend){u.follow=friend;u.move=null;u.target=null;u.queue=[];u.hold=false}});commandPing={x:friend.x,y:friend.y,kind:'move',life:.5};commandMode=null;orderSound();updateHUD();return}}
+    issueMove(p.x,p.y,false,e.shiftKey);updateHUD();
+  });
+
+  document.getElementById('marineRange').addEventListener('input',function(e){setCounts(e.target.value,counts.banes)});
+  document.getElementById('baneRange').addEventListener('input',function(e){setCounts(counts.marines,e.target.value)});
+  document.getElementById('marineMinus').addEventListener('click',function(){setCounts(counts.marines-1,counts.banes)});
+  document.getElementById('marinePlus').addEventListener('click',function(){setCounts(counts.marines+1,counts.banes)});
+  document.getElementById('baneMinus').addEventListener('click',function(){setCounts(counts.marines,counts.banes-1)});
+  document.getElementById('banePlus').addEventListener('click',function(){setCounts(counts.marines,counts.banes+1)});
+  document.getElementById('startBtn').addEventListener('click',function(){initAudio();reset()});
+  document.getElementById('restartBtn').addEventListener('click',function(){initAudio();reset()});
+  document.getElementById('setupBtn').addEventListener('click',function(){result.classList.add('hidden');briefing.classList.remove('hidden');running=false;statusEl.textContent='Awaiting orders';syncSetupUI()});
+  function togglePause(){if(!running||ended)return;paused=!paused;updateHUD()}
+  window.addEventListener('keydown',function(e){
+    if(e.target.tagName==='INPUT')return; // briefing sliders keep their arrow keys
+    if(e.target.tagName==='BUTTON'&&e.key!=='Enter')return;
+    var key=e.key.toLowerCase();
+    if(!running)return;
+    if(key==='a'&&(e.ctrlKey||e.metaKey)){e.preventDefault();selectAll();commandMode=null;orderSound();updateHUD();return}
+    if((e.ctrlKey||e.metaKey)&&['1','2','3'].indexOf(key)>=0){e.preventDefault();groups[key]=selectedUnits().map(function(u){return u.id});orderSound();updateHUD();return}
+    if(['1','2','3'].indexOf(key)>=0&&groups[key]&&groups[key].length){selected.clear();groups[key].forEach(function(id){var u=units.find(function(v){return v.id===id});if(u&&!u.dead)selected.add(id)});commandMode=null;orderSound();updateHUD();return}
+    if(key==='a'&&selected.size){commandMode='attack';orderSound();updateHUD()}
+    if(key==='t'){stimSelected();commandMode=null}
+    if(key==='s'){stopSelected();commandMode=null;updateHUD()}
+    if(key==='h'){holdSelected();commandMode=null;updateHUD()}
+    if(key==='p')togglePause();
+    if(key==='escape'){selected.clear();commandMode=null;updateHUD()}
+  });
+
+  function drawGrid(){
+    var cs=getComputedStyle(document.documentElement),field=cs.getPropertyValue('--field').trim(),field2=cs.getPropertyValue('--field2').trim(),grid=cs.getPropertyValue('--grid').trim();
+    ctx.fillStyle=field;ctx.fillRect(0,0,world.w,world.h);ctx.fillStyle=field2;
+    for(var x=0;x<world.w;x+=80)for(var y=0;y<world.h;y+=80)if((x/80+y/80)%2===0)ctx.fillRect(x,y,80,80);
+    ctx.strokeStyle=grid;ctx.lineWidth=1;for(x=0;x<=world.w;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,world.h);ctx.stroke()}for(y=0;y<=world.h;y+=40){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(world.w,y);ctx.stroke()}
+    ctx.fillStyle='rgba(18,108,140,.08)';ctx.fillRect(0,0,85,world.h);ctx.fillStyle='rgba(166,55,45,.08)';ctx.fillRect(world.w-85,0,85,world.h);
+    ctx.setLineDash([8,9]);ctx.strokeStyle='rgba(128,140,130,.35)';ctx.beginPath();ctx.moveTo(world.w/2,0);ctx.lineTo(world.w/2,world.h);ctx.stroke();ctx.setLineDash([]);
+  }
+  function hpBar(u,base){
+    var w=u.type==='bane'?26:32;
+    ctx.fillStyle='rgba(0,0,0,.35)';ctx.fillRect(u.x-w/2,u.y-u.r-11,w,4);
+    ctx.fillStyle=u.hp/u.maxHp>.45?base:'#e2a72e';
+    ctx.fillRect(u.x-w/2,u.y-u.r-11,w*Math.max(0,u.hp)/u.maxHp,4);
+  }
+  function drawMarine(u,base,hi){
+    if(selected.has(u.id)){ctx.beginPath();ctx.arc(u.x,u.y,u.r+8,0,Math.PI*2);ctx.strokeStyle=hi;ctx.lineWidth=2;ctx.stroke();ctx.beginPath();ctx.arc(u.x,u.y,u.range,0,Math.PI*2);ctx.strokeStyle='rgba(69,189,221,.08)';ctx.lineWidth=1;ctx.stroke()}
+    if(u.stim>0){ctx.beginPath();ctx.arc(u.x,u.y,u.r+11,0,Math.PI*2);ctx.strokeStyle='#ff9d2e';ctx.lineWidth=2.5;ctx.stroke()}
+    ctx.fillStyle='rgba(0,0,0,.18)';ctx.beginPath();ctx.ellipse(u.x,u.y+4,12,6,0,0,Math.PI*2);ctx.fill();
+    ctx.save();ctx.translate(u.x,u.y);ctx.rotate(u.angle);ctx.translate(0,Math.sin(u.walk*2)*1.2);
+    var swing=Math.sin(u.walk)*3.5;
+    ctx.fillStyle='#0d1512';
+    ctx.fillRect(-12+swing,-8,7,4);ctx.fillRect(-12-swing,4,7,4);
+    ctx.fillStyle=u.hit?'#ffffff':base;ctx.strokeStyle=hi;ctx.lineWidth=2;
+    ctx.beginPath();ctx.ellipse(0,0,11,8.5,0,0,Math.PI*2);ctx.fill();ctx.stroke();
+    ctx.beginPath();ctx.arc(1,-9,5,0,Math.PI*2);ctx.fill();ctx.stroke();
+    ctx.beginPath();ctx.arc(1,9,5,0,Math.PI*2);ctx.fill();ctx.stroke();
+    ctx.fillStyle='#1c2420';ctx.fillRect(9,-2,17,4);
+    ctx.fillStyle=hi;ctx.fillRect(24,-1,5,2);
+    ctx.fillStyle='#111713';ctx.beginPath();ctx.arc(5,0,4.5,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle=hi;ctx.fillRect(6,-1.5,4,3);
+    if(u.flash){ctx.fillStyle='#fff4b3';ctx.beginPath();ctx.moveTo(29,0);ctx.lineTo(39,5);ctx.lineTo(35,0);ctx.lineTo(39,-5);ctx.closePath();ctx.fill()}
+    ctx.restore();
+    hpBar(u,base);
+  }
+  function drawBane(u,base,hi){
+    ctx.fillStyle='rgba(0,0,0,.18)';ctx.beginPath();ctx.ellipse(u.x,u.y+5,11,5.5,0,0,Math.PI*2);ctx.fill();
+    ctx.save();ctx.translate(u.x,u.y);ctx.rotate(u.angle);
+    var scamper=Math.sin(u.walk*3)*3;
+    // legs
+    ctx.strokeStyle='#2c3a1e';ctx.lineWidth=2.4;
+    [[4,-7,scamper],[4,7,-scamper],[-6,-7,-scamper],[-6,7,scamper]].forEach(function(l){
+      ctx.beginPath();ctx.moveTo(l[0],l[1]*.5);ctx.lineTo(l[0]+l[2],l[1]+(l[1]>0?4:-4));ctx.stroke();
+    });
+    // acid sac, pulsing; green with a red core so it reads as enemy
+    var pulse=1+Math.sin(u.pulse*7)*.07;
+    ctx.fillStyle=u.hit?'#ffffff':'#7fae2e';ctx.strokeStyle='#3f6212';ctx.lineWidth=2;
+    ctx.beginPath();ctx.ellipse(-1,0,11.5*pulse,10*pulse,0,0,Math.PI*2);ctx.fill();ctx.stroke();
+    ctx.fillStyle='rgba(210,240,91,.85)';
+    ctx.beginPath();ctx.ellipse(-3,-3,5.5*pulse,4.5*pulse,-.5,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle=base;
+    ctx.beginPath();ctx.arc(3,0,3.6,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle=hi;ctx.lineWidth=1.4;ctx.stroke();
+    // little head at the front
+    ctx.fillStyle='#55701f';
+    ctx.beginPath();ctx.ellipse(10,0,4.5,3.8,0,0,Math.PI*2);ctx.fill();ctx.stroke();
+    ctx.fillStyle='#ffd9c9';ctx.fillRect(12.5,-2.2,2.6,1.5);ctx.fillRect(12.5,1,2.6,1.5);
+    ctx.restore();
+    hpBar(u,base);
+  }
+  function drawUnit(u){
+    var css=getComputedStyle(document.documentElement);
+    var base=u.team==='blue'?css.getPropertyValue('--blue').trim():css.getPropertyValue('--red').trim();
+    var hi=u.team==='blue'?css.getPropertyValue('--blue2').trim():css.getPropertyValue('--red2').trim();
+    if(u.type==='bane')drawBane(u,base,hi);else drawMarine(u,base,hi);
+  }
+  function draw(){
+    ctx.setTransform(canvas.width/world.w,0,0,canvas.height/world.h,0,0);
+    drawGrid();
+    // acid splash rings showing the true splash radius
+    rings.forEach(function(r){
+      ctx.globalAlpha=Math.max(0,r.life/.32)*.8;
+      ctx.fillStyle='rgba(150,200,60,.30)';
+      ctx.beginPath();ctx.arc(r.x,r.y,r.r,0,Math.PI*2);ctx.fill();
+      ctx.strokeStyle='#a8d63e';ctx.lineWidth=2.5;
+      ctx.beginPath();ctx.arc(r.x,r.y,r.r,0,Math.PI*2);ctx.stroke();
+      ctx.globalAlpha=1;
+    });
+    bullets.forEach(function(b){
+      ctx.fillStyle='#baf4ff';
+      ctx.beginPath();ctx.arc(b.x,b.y,3.2,0,Math.PI*2);ctx.fill();
+      ctx.strokeStyle='rgba(69,189,221,.45)';
+      ctx.beginPath();ctx.moveTo(b.x,b.y);ctx.lineTo(b.x-b.vx*.025,b.y-b.vy*.025);ctx.stroke();
+    });
+    units.forEach(function(u){if(!u.dead)drawUnit(u)});
+    particles.forEach(function(p){
+      ctx.globalAlpha=Math.min(1,p.life*3);
+      ctx.fillStyle=p.team==='blue'?'#8fe6ff':p.team==='acid'?'#b7e04a':'#ff9b84';
+      ctx.fillRect(p.x-2,p.y-2,4,4);ctx.globalAlpha=1;
+    });
+    if(commandPing){
+      var pulse=1-commandPing.life/.5,r=8+pulse*15;
+      ctx.strokeStyle=commandPing.kind==='attack'?'#ff9e83':'#79d5ed';
+      ctx.lineWidth=3;ctx.globalAlpha=Math.max(0,commandPing.life*2);
+      ctx.beginPath();ctx.arc(commandPing.x,commandPing.y,r,0,Math.PI*2);ctx.stroke();
+      ctx.beginPath();ctx.moveTo(commandPing.x-7,commandPing.y);ctx.lineTo(commandPing.x+7,commandPing.y);ctx.moveTo(commandPing.x,commandPing.y-7);ctx.lineTo(commandPing.x,commandPing.y+7);ctx.stroke();
+      ctx.globalAlpha=1;
+    }
+    if(pointer.down&&pointer.drag){
+      var x=Math.min(pointer.startX,pointer.x),y=Math.min(pointer.startY,pointer.y),w=Math.abs(pointer.x-pointer.startX),h=Math.abs(pointer.y-pointer.startY);
+      ctx.fillStyle='rgba(69,189,221,.10)';ctx.fillRect(x,y,w,h);ctx.strokeStyle='#79d5ed';ctx.lineWidth=1.5;ctx.strokeRect(x,y,w,h);
+    }
+    if(paused){ctx.fillStyle='rgba(7,12,9,.55)';ctx.fillRect(0,0,world.w,world.h);ctx.fillStyle='#fff';ctx.textAlign='center';ctx.font='700 54px Barlow Condensed';ctx.fillText('PAUSED',world.w/2,world.h/2)}
+  }
+  function loop(t){var dt=Math.min(.033,(t-last)/1000||0);last=t;if(running&&!paused&&!ended)update(dt);draw();requestAnimationFrame(loop)}
+  resize();syncSetupUI();draw();requestAnimationFrame(loop);
+  // small hook for automated testing
+  window.MarineSplitting={reset:reset,counts:function(){return{marines:counts.marines,banes:counts.banes}},setCounts:setCounts,units:function(){return units},state:function(){return{running:running,ended:ended,clock:clock}},selectAll:selectAll,issueMove:issueMove,issueAttack:issueAttack,stimSelected:stimSelected,explode:explode,damageUnit:damageUnit,update:update,selected:function(){return selected}};
+})();
+</script>
+</body>
+</html>
