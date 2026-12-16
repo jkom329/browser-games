@@ -26,6 +26,19 @@
   .stat { background: #101014; padding: 14px; }
   .stat b { display: block; font-size: 26px; font-weight: normal; color: #e8e4da; }
   .stat span { font-family: 'Courier New', monospace; font-size: 11px; letter-spacing: 1px; text-transform: uppercase; color: #9a958a; }
+
+  .scores-btn { font-family: 'Courier New', monospace; font-size: 14px; background: none; color: #9a958a; border: 1px solid #2c2c33; padding: 6px 14px; margin-left: 10px; cursor: pointer; }
+  .scores-btn:hover { border-color: #d8b56b; color: #d8b56b; }
+  .scores-overlay { position: fixed; inset: 0; background: rgba(8,8,10,.78); display: none; align-items: center; justify-content: center; z-index: 50; padding: 20px; }
+  .scores-overlay.open { display: flex; }
+  .scores-modal { background: #14141a; border: 1px solid #2c2c33; max-width: 380px; width: 100%; padding: 26px 28px 22px; outline: none; }
+  .scores-modal h3 { margin: 0 0 4px; font-size: 24px; font-weight: normal; }
+  .scores-modal .scores-sub { font-family: 'Courier New', monospace; font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: #9a958a; margin: 0 0 14px; }
+  .scores-modal .arcade-scores { margin: 0 auto; font-size: 15px; font-family: 'Courier New', monospace; }
+  .scores-modal .arcade-scores .as-title { display: none; }
+  .scores-modal .arcade-scores .as-status { font-size: 13px; color: #9a958a; }
+  .scores-close { font-family: 'Courier New', monospace; font-size: 13px; background: none; color: #d8b56b; border: 1px solid #d8b56b; padding: 6px 14px; margin-top: 18px; cursor: pointer; }
+  .scores-close:hover { background: #d8b56b; color: #101014; }
   footer { border-top: 1px solid #2c2c33; margin-top: 52px; padding-top: 20px; font-family: 'Courier New', monospace; font-size: 13px; color: #9a958a; }
 </style>
 </head>
@@ -50,42 +63,49 @@
     <h3>Space Combat</h3>
     <p>2D Asteroids-style space combat.</p>
     <a class="play" href="space-combat/">Play</a>
+    <button type="button" class="scores-btn" data-game="space-combat" data-title="Space Combat">High scores</button>
   </div>
 
   <div class="game">
     <h3>Pong</h3>
     <p>Pong with moving, rotating paddles.</p>
     <a class="play" href="pong/">Play</a>
+    <button type="button" class="scores-btn" data-game="pong" data-title="Pong">High scores</button>
   </div>
 
   <div class="game">
     <h3>Nim</h3>
     <p>The classic take-away game against the computer — four rows of 1, 3, 5 and 7 sticks, and whoever takes the last stick loses.</p>
     <a class="play" href="nim/">Play</a>
+    <button type="button" class="scores-btn" data-game="nim" data-title="Nim">High scores</button>
   </div>
 
   <div class="game">
     <h3>Marine Tactics</h3>
     <p>Simplified StarCraft-like tactics: 10 marines a side, no base-building, pure positioning against the AI. Mouse only: left-click/drag to select, right-click to move, A + click to attack-move.</p>
     <a class="play" href="marine-tactics/">Play</a>
+    <button type="button" class="scores-btn" data-game="marine-tactics" data-title="Marine Tactics">High scores</button>
   </div>
 
   <div class="game">
     <h3>Reaper Tactics</h3>
     <p>StarCraft II reaper micro: kite 26 zerglings (no speed upgrade) with dual pistols, KD8 knockback charges and cliff jumps — or play reaper vs reaper against a friend on the same screen, mouse vs keyboard.</p>
     <a class="play" href="reaper-tactics/">Play</a>
+    <button type="button" class="scores-btn" data-game="reaper-tactics" data-title="Reaper Tactics">High scores</button>
   </div>
 
   <div class="game">
     <h3>Marine Splitting</h3>
     <p>The classic StarCraft II drill: a baneling bust is rolling at your marines. Split into small groups, stim, and focus fire — a clumped squad is a dead squad. Configurable marine and baneling counts.</p>
     <a class="play" href="marine-splitting/">Play</a>
+    <button type="button" class="scores-btn" data-game="marine-splitting" data-title="Marine Splitting">High scores</button>
   </div>
 
   <div class="game">
     <h3>Top-Down Racer</h3>
     <p>A TI-83+ style scrolling-track racer: steer to stay on the track, dodge the barriers, and survive as long as you can.</p>
     <a class="play" href="top-down-racer/">Play</a>
+    <button type="button" class="scores-btn" data-game="top-down-racer" data-title="Top-Down Racer">High scores</button>
   </div>
 
   <h2 id="chess">02 / Chess Engine</h2>
@@ -126,5 +146,50 @@
     Source for every game on this page: <a href="https://github.com/jkom329/browser-games">github.com/jkom329/browser-games</a>
   </footer>
 </div>
+
+<div class="scores-overlay" id="scores-overlay">
+  <div class="scores-modal" id="scores-modal" role="dialog" aria-modal="true" aria-labelledby="scores-heading" tabindex="-1">
+    <h3 id="scores-heading">High scores</h3>
+    <p class="scores-sub">Top 10</p>
+    <div id="scores-board" class="arcade-scores"></div>
+    <button type="button" class="scores-close" id="scores-close">Close</button>
+  </div>
+</div>
+<script type="module">
+  const overlay = document.getElementById('scores-overlay');
+  const modal = document.getElementById('scores-modal');
+  const heading = document.getElementById('scores-heading');
+  const board = document.getElementById('scores-board');
+  const closeBtn = document.getElementById('scores-close');
+  let lastFocus = null;
+
+  function closeScores() {
+    overlay.classList.remove('open');
+    if (lastFocus) lastFocus.focus();
+  }
+
+  async function openScores(game, title, btn) {
+    lastFocus = btn;
+    heading.textContent = title + ' — high scores';
+    board.innerHTML = '<p class="as-status">Loading…</p>';
+    overlay.classList.add('open');
+    modal.focus();
+    try {
+      const scores = await import('./scores.js');
+      await scores.renderLeaderboard(board, game, null);
+    } catch (e) {
+      board.innerHTML = '<p class="as-status">Leaderboard offline.</p>';
+    }
+  }
+
+  document.querySelectorAll('.scores-btn').forEach((btn) => {
+    btn.addEventListener('click', () => openScores(btn.dataset.game, btn.dataset.title, btn));
+  });
+  closeBtn.addEventListener('click', closeScores);
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) closeScores(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && overlay.classList.contains('open')) closeScores();
+  });
+</script>
 </body>
 </html>

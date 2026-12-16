@@ -35,14 +35,14 @@
     #status{font-family:"Barlow Condensed",sans-serif;font-weight:600;font-size:18px;line-height:1.05;text-transform:uppercase}
     .field-wrap{position:relative;background:var(--field);border:1px solid var(--line);box-shadow:0 14px 34px var(--shadow);overflow:hidden;min-height:390px}
     canvas{display:block;width:100%;height:min(68dvh,690px);min-height:390px;touch-action:none;cursor:crosshair;background:var(--field)}
-    .briefing,.result{position:absolute;inset:0;display:grid;place-items:center;padding:18px;background:rgba(7,12,9,.72);z-index:5}
-    .brief-card{width:min(550px,100%);background:var(--panel);border:1px solid var(--line);box-shadow:0 22px 70px rgba(0,0,0,.45);padding:clamp(22px,5vw,42px)}
-    .brief-card h1,.brief-card h2{font-family:"Barlow Condensed",sans-serif;font-size:clamp(38px,8vw,72px);line-height:.82;margin:0 0 18px;text-transform:uppercase;letter-spacing:-.02em}
-    .brief-card h2{font-size:clamp(34px,7vw,58px)}
-    .brief-card p{color:var(--muted);line-height:1.55;margin:0 0 18px;font-size:13px}
-    .orders{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border:1px solid var(--line);margin:20px 0}
-    .order{background:var(--panel);padding:12px;min-height:80px}
-    .order b{display:block;font-family:"Barlow Condensed",sans-serif;font-size:17px;text-transform:uppercase;margin-bottom:5px}
+    .briefing,.result{position:absolute;inset:0;display:flex;padding:14px;background:rgba(7,12,9,.72);z-index:5;overflow-y:auto}
+    .brief-card{width:min(720px,100%);margin:auto;background:var(--panel);border:1px solid var(--line);box-shadow:0 22px 70px rgba(0,0,0,.45);padding:clamp(18px,2.5vw,24px)}
+    .brief-card h1,.brief-card h2{font-family:"Barlow Condensed",sans-serif;font-size:clamp(36px,5.5vw,52px);line-height:.82;margin:0 0 10px;text-transform:uppercase;letter-spacing:-.02em}
+    .brief-card h2{font-size:clamp(32px,5vw,48px)}
+    .brief-card p{color:var(--muted);line-height:1.4;margin:0 0 10px;font-size:13px}
+    .orders{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border:1px solid var(--line);margin:12px 0}
+    .order{background:var(--panel);padding:9px 12px}
+    .order b{display:block;font-family:"Barlow Condensed",sans-serif;font-size:17px;text-transform:uppercase;margin-bottom:3px}
     .order span{font-size:11px;color:var(--muted);line-height:1.35}
     .primary{width:100%;border:0;background:var(--acid);color:#11180d;padding:14px 18px;font-weight:600;cursor:pointer;text-transform:uppercase;letter-spacing:.08em}
     .primary:hover{filter:brightness(.95)}
@@ -70,6 +70,17 @@
       .hint{display:none}
     }
     @media(max-width:390px){.field-wrap{min-height:390px}canvas{min-height:390px}.mouse-guide{display:grid;grid-template-columns:1fr 1fr;text-align:center}}
+    @media(min-width:701px) and (max-height:960px){
+      .briefing,.result{padding:10px}
+      .brief-card{padding:16px 22px}
+      .brief-card h1{font-size:40px;margin-bottom:8px}
+      .brief-card h2{font-size:38px;margin-bottom:8px}
+      .brief-card p{font-size:12px;line-height:1.35;margin-bottom:8px}
+      .orders{margin:8px 0}
+      .order{padding:7px 10px}
+      .order b{font-size:15px;margin-bottom:2px}
+      .order span{font-size:10.5px;line-height:1.3}
+    }
     @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
   </style>
 </head>
@@ -83,6 +94,19 @@
 
   <section class="field-wrap" id="fieldWrap">
     <canvas id="battlefield" aria-label="Top-down tactical battlefield"></canvas>
+    <div class="briefing" id="briefing">
+      <div class="brief-card">
+        <h1>Marine Tactics</h1>
+        <p>Ten marines against ten, a medivac on each side, and cover between you. Out-position the red squad, stim at the right moment, and watch your back — their transport likes dropping marines behind your lines.</p>
+        <div class="orders">
+          <div class="order"><b>Mouse</b><span>Left-click / drag to select · right-click to move (no firing until you arrive) · A + click attack-move · right-click an enemy to focus fire</span></div>
+          <div class="order"><b>T — Stim</b><span>−10 HP for +50% move and attack speed for 11s. S stop · H hold position · P pause</span></div>
+          <div class="order"><b>Medivac</b><span>Right-click your transport to load (capacity 8) · D + click a drop point — marines unload one at a time. Order a move mid-drop for a moving drop.</span></div>
+          <div class="order"><b>Selection</b><span>Shift-click adds/removes · double-click or Ctrl-click selects the type · Ctrl + 1–3 control groups · Shift + right-click queues orders · Esc clears</span></div>
+        </div>
+        <button class="primary" id="startBtn">Start match</button>
+      </div>
+    </div>
     <div class="result hidden" id="result">
       <div class="brief-card">
         <h2 id="resultTitle">Field secured</h2>
@@ -108,7 +132,7 @@
   'use strict';
   var canvas=document.getElementById('battlefield'),ctx=canvas.getContext('2d');
   var blueCount=document.getElementById('blueCount'),redCount=document.getElementById('redCount'),statusEl=document.getElementById('status');
-  var selectionText=document.getElementById('selectionText'),result=document.getElementById('result');
+  var selectionText=document.getElementById('selectionText'),result=document.getElementById('result'),briefing=document.getElementById('briefing');
   var world={w:1000,h:620}, units=[],bullets=[],particles=[],selected=new Set(), running=false,paused=false,ended=false,last=0,clock=0,dpr=1;
   var pointer={down:false,x:0,y:0,startX:0,startY:0,drag:false,shift:false};
   var commandMode=null,commandPing=null,lastFriendlyClick={id:null,time:0},groups={},SIGHT=260;
@@ -189,7 +213,7 @@
     units=[];bullets=[];particles=[];selected.clear();clock=0;scoreEvents=[];ended=false;paused=false;running=true;commandMode=null;commandPing=null;last=performance.now();
     for(var i=0;i<10;i++){units.push(makeUnit('blue',i));units.push(makeUnit('red',i));}
     units.push(makeTransport('blue'));units.push(makeTransport('red'));
-    result.classList.add('hidden');var sm=document.getElementById('scoreMount');if(sm)sm.innerHTML='';updateHUD();draw();
+    briefing.classList.add('hidden');result.classList.add('hidden');var sm=document.getElementById('scoreMount');if(sm)sm.innerHTML='';updateHUD();draw();
   }
 
   function living(team){return units.filter(function(u){return !u.dead&&u.team===team});}
@@ -449,10 +473,11 @@
     if(friend&&friend.type==='marine'){var list=selectedUnits();if(list.length){list.forEach(function(u){u.follow=friend;u.move=null;u.target=null;u.boarding=null;u.queue=[];u.hold=false});commandPing={x:friend.x,y:friend.y,kind:'move',life:.5};commandMode=null;orderSound();updateHUD();return}}
     issueMove(p.x,p.y,false,e.shiftKey);updateHUD()});
 
+  document.getElementById('startBtn').addEventListener('click',function(){initAudio();briefing.classList.add('hidden');running=true;last=performance.now();updateHUD()});
   document.getElementById('restartBtn').addEventListener('click',function(){initAudio();reset()});
   function togglePause(){if(!running||ended)return;paused=!paused;updateHUD()}
   window.addEventListener('keydown',function(e){
-    if(e.target.tagName==='BUTTON'||e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA')return;var key=e.key.toLowerCase();
+    if(e.target.tagName==='BUTTON'||e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA')return;if(!running)return;var key=e.key.toLowerCase();
     if(key==='a'&&(e.ctrlKey||e.metaKey)){e.preventDefault();selectAll();commandMode=null;orderSound();updateHUD();return}
     if((e.ctrlKey||e.metaKey)&&['1','2','3'].indexOf(key)>=0){e.preventDefault();groups[key]=selectedUnits().map(function(u){return u.id});orderSound();updateHUD();return}
     if(['1','2','3'].indexOf(key)>=0&&groups[key]&&groups[key].length){selected.clear();groups[key].forEach(function(id){var u=units.find(function(v){return v.id===id});if(u&&!u.dead&&!u.loaded)selected.add(id)});commandMode=null;orderSound();updateHUD();return}
@@ -527,7 +552,9 @@
     if(paused){ctx.fillStyle='rgba(7,12,9,.55)';ctx.fillRect(0,0,world.w,world.h);ctx.fillStyle='#fff';ctx.textAlign='center';ctx.font='700 54px Barlow Condensed';ctx.fillText('PAUSED',world.w/2,world.h/2)}
   }
   function loop(t){var dt=Math.min(.033,(t-last)/1000||0);last=t;if(running&&!paused&&!ended)update(dt);draw();requestAnimationFrame(loop)}
-  resize();reset();requestAnimationFrame(loop);
+  resize();reset();running=false;briefing.classList.remove('hidden');updateHUD();draw();requestAnimationFrame(loop);
+  // small hook for automated testing
+  window.MarineTactics={reset:reset,units:function(){return units},state:function(){return{running:running,ended:ended,clock:clock}},update:update,scoreEvents:function(){return scoreEvents}};
 })();
 </script>
 <script type="module">
