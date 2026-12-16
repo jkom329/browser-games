@@ -178,7 +178,7 @@
       <span><b>A</b> + click: attack-move · <b>G</b> KD8 · <b>S</b> stop · <b>H</b> hold · <b>P</b> pause</span>
     </div>
   </section>
-  <div class="hint" id="hint">Right-click an enemy to focus fire · right-click a friendly reaper to follow · Shift-click adds to selection · Shift + right-click queues orders · double-click selects all reapers · Ctrl + 1–3 control groups · Esc clears selection · wounded reapers regenerate after ~3.6s out of combat</div>
+  <div class="hint" id="hint">Right-click an enemy to focus fire · right-click a friendly reaper to follow · Shift-click adds/removes · Ctrl-click selects all reapers · clicking ground keeps selection · Shift + right-click queues orders · double-click selects all reapers · Ctrl + 1–3 control groups · Esc clears selection · wounded reapers regenerate after ~3.6s out of combat</div>
 </main>
 <script>
 (function(){
@@ -230,8 +230,8 @@
   // ~40% slower than ladder SC2. Reaper: 60 HP, range 5, 4 (+4 vs Light)
   // x2 per volley. Zergling (no speed): 35 HP, melee 5. Both are Light,
   // so the bonus always applies.
-  var REAPER={hp:60,speed:80,range:148,damage:4,bonusLight:4,shots:2,cooldown:0.79,r:12};
-  var LING={hp:35,speed:63,damage:5,cooldown:0.36,r:10};
+  var REAPER={hp:60,speed:80,range:148,damage:4,bonusLight:4,shots:2,cooldown:0.79,r:12,pickR:30};
+  var LING={hp:35,speed:63,damage:5,cooldown:0.36,r:10,pickR:28};
   var GRENADE={fuse:1.07,travel:0.29,radius:78,damage:5,knockback:300,cooldown:5};
   var cliffs=[],ramps=[],terrainName='Twin Mesas';
   // Plateaus are solid high ground. Reapers jump the edge anywhere;
@@ -306,7 +306,7 @@
     var cx=team==='blue'?146:854;
     var x=cx+(col-(cols-1)/2)*52*(team==='blue'?1:-1);
     var y=world.h/2+(row-(rows-1)/2)*105+(cols>1?(col?22:-12):0);
-    return {id:team+'R'+i,team:team,type:'reaper',light:true,x:x,y:y,vx:0,vy:0,kx:0,ky:0,r:REAPER.r,hp:REAPER.hp,maxHp:REAPER.hp,speed:REAPER.speed,range:REAPER.range,sight:SIGHT,reload:Math.random()*.6,grenadeCd:0,target:null,move:null,queue:[],follow:null,walk:0,dead:false,angle:team==='blue'?0:Math.PI,hold:false,flash:0,hit:0,lastHurt:-99,elev:0,jumpT:0,aiTimer:Math.random()};
+    return {id:team+'R'+i,team:team,type:'reaper',light:true,x:x,y:y,vx:0,vy:0,kx:0,ky:0,r:REAPER.r,pickR:REAPER.pickR,hp:REAPER.hp,maxHp:REAPER.hp,speed:REAPER.speed,range:REAPER.range,sight:SIGHT,reload:Math.random()*.6,grenadeCd:0,target:null,move:null,queue:[],follow:null,walk:0,dead:false,angle:team==='blue'?0:Math.PI,hold:false,flash:0,hit:0,lastHurt:-99,elev:0,jumpT:0,aiTimer:Math.random()};
   }
   function makeLing(i,count){
     // up to four columns on the east side, centered vertically at any count;
@@ -314,7 +314,7 @@
     var cols=Math.min(4,count),rows=Math.ceil(count/cols),row=Math.floor(i/cols),col=i%cols;
     var x=829+(col-(cols-1)/2)*46+(row%2)*9;
     var y=world.h/2+(row-(rows-1)/2)*72;
-    return {id:'redL'+i,team:'red',type:'ling',light:true,x:x,y:y,vx:0,vy:0,kx:0,ky:0,r:LING.r,hp:LING.hp,maxHp:LING.hp,speed:LING.speed*(0.94+Math.random()*0.12),range:0,sight:SIGHT,reload:Math.random()*.4,grenadeCd:0,target:null,move:null,queue:[],follow:null,walk:Math.random()*6,dead:false,angle:Math.PI,hold:false,flash:0,hit:0,lastHurt:-99,elev:0,jumpT:0,aiTimer:Math.random()*.5,orbit:(i%8)/8*Math.PI*2};
+    return {id:'redL'+i,team:'red',type:'ling',light:true,x:x,y:y,vx:0,vy:0,kx:0,ky:0,r:LING.r,pickR:LING.pickR,hp:LING.hp,maxHp:LING.hp,speed:LING.speed*(0.94+Math.random()*0.12),range:0,sight:SIGHT,reload:Math.random()*.4,grenadeCd:0,target:null,move:null,queue:[],follow:null,walk:Math.random()*6,dead:false,angle:Math.PI,hold:false,flash:0,hit:0,lastHurt:-99,elev:0,jumpT:0,aiTimer:Math.random()*.5,orbit:(i%8)/8*Math.PI*2};
   }
   function reset(newMode){
     if(newMode)mode=newMode;
@@ -637,33 +637,37 @@
   }
 
   function pos(e){var r=canvas.getBoundingClientRect();return{x:(e.clientX-r.left)/r.width*world.w,y:(e.clientY-r.top)/r.height*world.h}}
-  function unitAt(p,team){var hit=null,hd=1e9;units.forEach(function(u){if(!u.dead&&(!team||u.team===team)){var d=Math.hypot(u.x-p.x,u.y-p.y);if(d<u.r+14&&d<hd){hit=u;hd=d}}});return hit}
+  function unitAt(p,team,prefer,pad){var hit=null,hd=1e9,scale=world.w/Math.max(1,canvas.getBoundingClientRect().width);units.forEach(function(u){if(!u.dead&&(!team||u.team===team)){var d=Math.hypot(u.x-p.x,u.y-p.y),pr=Math.max((u.pickR||u.r+16)+(pad||0),18*scale),score=d-(prefer&&u.team===prefer?8:0);if(d<pr&&score<hd){hit=u;hd=score}}});return hit}
   canvas.addEventListener('pointerdown',function(e){initAudio();if(!running||paused||e.button!==0)return;var p=pos(e);pointer.down=true;pointer.x=pointer.startX=p.x;pointer.y=pointer.startY=p.y;pointer.drag=false;pointer.shift=e.shiftKey;canvas.setPointerCapture(e.pointerId)});
-  canvas.addEventListener('pointermove',function(e){if(!pointer.down)return;var p=pos(e);pointer.x=p.x;pointer.y=p.y;if(Math.hypot(p.x-pointer.startX,p.y-pointer.startY)>12)pointer.drag=true});
+  canvas.addEventListener('pointermove',function(e){if(!pointer.down)return;var p=pos(e);pointer.x=p.x;pointer.y=p.y;if(Math.hypot(p.x-pointer.startX,p.y-pointer.startY)>Math.max(6,10*world.w/Math.max(1,canvas.getBoundingClientRect().width)))pointer.drag=true});
   canvas.addEventListener('pointerup',function(e){
     if(!pointer.down)return;var p=pos(e);pointer.down=false;
     if(pointer.drag){
       var x1=Math.min(pointer.startX,p.x),x2=Math.max(pointer.startX,p.x),y1=Math.min(pointer.startY,p.y),y2=Math.max(pointer.startY,p.y);
-      if(!pointer.shift)selected.clear();
-      units.forEach(function(u){if(!u.dead&&u.team==='blue'&&u.x>=x1&&u.x<=x2&&u.y>=y1&&u.y<=y2)selected.add(u.id)});
-      commandMode=null;orderSound();updateHUD();return;
+      var boxed=units.filter(function(u){return !u.dead&&u.team==='blue'&&u.x>=x1&&u.x<=x2&&u.y>=y1&&u.y<=y2});
+      if(boxed.length){
+        if(pointer.shift){if(boxed.every(function(u){return selected.has(u.id)}))boxed.forEach(function(u){selected.delete(u.id)});else boxed.forEach(function(u){selected.add(u.id)})}
+        else{selected.clear();boxed.forEach(function(u){selected.add(u.id)})}
+        commandMode=null;orderSound();updateHUD();
+      }
+      return;
     }
-    var hit=unitAt(p),now=performance.now();
-    if(commandMode==='grenade'){issueGrenades('blue',p.x,p.y);commandMode=null;updateHUD();return}
-    if(commandMode==='attack'){if(hit&&hit.team==='red')issueAttack('blue',hit,e.shiftKey);else issueMove('blue',p.x,p.y,true,e.shiftKey);commandMode=null;updateHUD();return}
+    var cp={x:pointer.startX,y:pointer.startY},hit=unitAt(cp,null,'blue'),now=performance.now();
+    if(commandMode==='grenade'){issueGrenades('blue',cp.x,cp.y);commandMode=null;updateHUD();return}
+    if(commandMode==='attack'){var ahit=unitAt(cp,'red');if(ahit)issueAttack('blue',ahit,e.shiftKey);else issueMove('blue',cp.x,cp.y,true,e.shiftKey);commandMode=null;updateHUD();return}
     if(hit&&hit.team==='blue'){
-      if(lastFriendlyClick.id===hit.id&&now-lastFriendlyClick.time<360&&!e.shiftKey){selectAll('blue')}
+      if(e.ctrlKey||e.metaKey){selectAll('blue')}else if(lastFriendlyClick.id===hit.id&&now-lastFriendlyClick.time<360&&!e.shiftKey){selectAll('blue')}
       else{if(!e.shiftKey)selected.clear();if(e.shiftKey&&selected.has(hit.id))selected.delete(hit.id);else selected.add(hit.id)}
       lastFriendlyClick={id:hit.id,time:now};orderSound();updateHUD();return;
     }
-    if(e.pointerType==='touch'&&selected.size){if(hit&&hit.team==='red')issueAttack('blue',hit);else issueMove('blue',p.x,p.y,false)}
-    else{selected.clear();commandMode=null;updateHUD()}
+    if(e.pointerType==='touch'&&selected.size){if(hit&&hit.team==='red')issueAttack('blue',hit);else issueMove('blue',cp.x,cp.y,false)}
+    /* mouse click on ground/enemy: selection unchanged (SC2); Esc clears */
   });
   canvas.addEventListener('contextmenu',function(e){
     e.preventDefault();initAudio();if(!running||paused)return;
     var p=pos(e),hit=unitAt(p,'red');
     if(hit){issueAttack('blue',hit,e.shiftKey);updateHUD();return}
-    var friend=unitAt(p,'blue');
+    var friend=unitAt(p,'blue',null,-8);
     if(friend){var list=selectedUnits('blue');if(list.length){list.forEach(function(u){if(u!==friend){u.follow=friend;u.move=null;u.target=null;u.queue=[];u.hold=false}});commandPing={x:friend.x,y:friend.y,kind:'move',life:.5};commandMode=null;orderSound();updateHUD();return}}
     issueMove('blue',p.x,p.y,false,e.shiftKey);updateHUD();
   });
@@ -704,7 +708,7 @@
     if(key==='s'){stopTeam('blue');commandMode=null;updateHUD()}
     if(key==='h'){holdTeam('blue');commandMode=null;updateHUD()}
     if(key==='p')togglePause();
-    if(key==='escape'){selected.clear();commandMode=null;updateHUD()}
+    if(key==='escape'){pointer.down=false;pointer.drag=false;selected.clear();commandMode=null;updateHUD()}
   });
   window.addEventListener('keyup',function(e){if(p2.keys[e.key])p2.keys[e.key]=false});
 

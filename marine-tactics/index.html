@@ -101,7 +101,7 @@
       <span><b>A</b> + click: attack-move · <b>S</b> stop · <b>H</b> hold · <b>T</b> stim · <b>D</b> unload · <b>P</b> pause</span>
     </div>
   </section>
-  <div class="hint">Right-click an enemy to focus fire · right-click a transport to load · right-click a friendly marine to follow · Shift-click adds to selection · Shift + right-click queues orders · double-click selects the same type · Ctrl + 1–3 control groups · Esc clears selection</div>
+  <div class="hint">Right-click an enemy to focus fire · right-click a transport to load · right-click a friendly marine to follow · Shift-click adds/removes · Ctrl-click selects type · clicking ground keeps selection · Shift + right-click queues orders · double-click selects the same type · Ctrl + 1–3 control groups · Esc clears selection</div>
 </main>
 <script>
 (function(){
@@ -179,10 +179,10 @@
     var cols=2,row=Math.floor(i/cols),col=i%cols;
     var x=team==='blue'?125+col*55:875-col*55;
     var y=105+row*100+(col?20:-10);
-    return {id:team+i,team:team,type:'marine',x:x,y:y,vx:0,vy:0,r:13,hp:100,maxHp:100,speed:67,range:148,sight:SIGHT,reload:Math.random()*.8,target:null,move:null,queue:[],follow:null,boarding:null,loaded:false,stim:0,walk:0,dead:false,angle:team==='blue'?0:Math.PI,hold:false,flash:0,aiTimer:Math.random()*2,hit:0};
+    return {id:team+i,team:team,type:'marine',x:x,y:y,vx:0,vy:0,r:13,pickR:32,hp:100,maxHp:100,speed:67,range:148,sight:SIGHT,reload:Math.random()*.8,target:null,move:null,queue:[],follow:null,boarding:null,loaded:false,stim:0,walk:0,dead:false,angle:team==='blue'?0:Math.PI,hold:false,flash:0,aiTimer:Math.random()*2,hit:0};
   }
   function makeTransport(team){
-    return {id:team+'T',team:team,type:'transport',x:team==='blue'?62:938,y:310,vx:0,vy:0,r:20,hp:150,maxHp:150,speed:74,range:0,sight:0,reload:0,target:null,move:null,queue:[],follow:null,boarding:null,loaded:false,stim:0,walk:0,dead:false,angle:team==='blue'?0:Math.PI,hold:false,flash:0,aiTimer:8+Math.random()*8,hit:0,flying:true,cargo:[],capacity:8,state:'idle',unloading:false,unloadTimer:0,unloadAt:null};
+    return {id:team+'T',team:team,type:'transport',x:team==='blue'?62:938,y:310,vx:0,vy:0,r:20,pickR:38,hp:150,maxHp:150,speed:74,range:0,sight:0,reload:0,target:null,move:null,queue:[],follow:null,boarding:null,loaded:false,stim:0,walk:0,dead:false,angle:team==='blue'?0:Math.PI,hold:false,flash:0,aiTimer:8+Math.random()*8,hit:0,flying:true,cargo:[],capacity:8,state:'idle',unloading:false,unloadTimer:0,unloadAt:null};
   }
   function reset(){
     pickTerrain();
@@ -427,24 +427,24 @@
   function hold(){selectedUnits().forEach(function(u){u.move=null;u.target=null;u.follow=null;u.boarding=null;u.queue=[];u.hold=true});orderSound()}
 
   function pos(e){var r=canvas.getBoundingClientRect();return{x:(e.clientX-r.left)/r.width*world.w,y:(e.clientY-r.top)/r.height*world.h}}
-  function unitAt(p,team){var hit=null,hd=1e9;units.forEach(function(u){if(!u.dead&&!u.loaded&&(!team||u.team===team)){var d=Math.hypot(u.x-p.x,u.y-p.y);if(d<u.r+14&&d<hd){hit=u;hd=d}}});return hit}
+  function unitAt(p,team,prefer,pad){var hit=null,hd=1e9,scale=world.w/Math.max(1,canvas.getBoundingClientRect().width);units.forEach(function(u){if(!u.dead&&!u.loaded&&(!team||u.team===team)){var d=Math.hypot(u.x-p.x,u.y-p.y),pr=Math.max((u.pickR||u.r+16)+(pad||0),18*scale),score=d-(prefer&&u.team===prefer?8:0);if(d<pr&&score<hd){hit=u;hd=score}}});return hit}
   canvas.addEventListener('pointerdown',function(e){initAudio();if(!running||paused||e.button!==0)return;var p=pos(e);pointer.down=true;pointer.x=pointer.startX=p.x;pointer.y=pointer.startY=p.y;pointer.drag=false;pointer.shift=e.shiftKey;canvas.setPointerCapture(e.pointerId)});
-  canvas.addEventListener('pointermove',function(e){if(!pointer.down)return;var p=pos(e);pointer.x=p.x;pointer.y=p.y;if(Math.hypot(p.x-pointer.startX,p.y-pointer.startY)>12)pointer.drag=true});
+  canvas.addEventListener('pointermove',function(e){if(!pointer.down)return;var p=pos(e);pointer.x=p.x;pointer.y=p.y;if(Math.hypot(p.x-pointer.startX,p.y-pointer.startY)>Math.max(6,10*world.w/Math.max(1,canvas.getBoundingClientRect().width)))pointer.drag=true});
   canvas.addEventListener('pointerup',function(e){if(!pointer.down)return;var p=pos(e);pointer.down=false;
-    if(pointer.drag){var x1=Math.min(pointer.startX,p.x),x2=Math.max(pointer.startX,p.x),y1=Math.min(pointer.startY,p.y),y2=Math.max(pointer.startY,p.y);if(!pointer.shift)selected.clear();units.forEach(function(u){if(!u.dead&&!u.loaded&&u.team==='blue'&&u.x>=x1&&u.x<=x2&&u.y>=y1&&u.y<=y2)selected.add(u.id)});commandMode=null;orderSound();updateHUD();return}
-    var hit=unitAt(p),now=performance.now();
-    if(commandMode==='unload'){selectedUnits().forEach(function(t){if(t.type==='transport')orderUnload(t,p.x,p.y)});commandPing={x:p.x,y:p.y,kind:'unload',life:.5};commandMode=null;orderSound();updateHUD();return}
-    if(commandMode==='attack'){if(hit&&hit.team==='red')issueAttack(hit,e.shiftKey);else issueMove(p.x,p.y,true,e.shiftKey);updateHUD();return}
+    if(pointer.drag){var x1=Math.min(pointer.startX,p.x),x2=Math.max(pointer.startX,p.x),y1=Math.min(pointer.startY,p.y),y2=Math.max(pointer.startY,p.y),boxed=units.filter(function(u){return !u.dead&&!u.loaded&&u.team==='blue'&&u.x>=x1&&u.x<=x2&&u.y>=y1&&u.y<=y2});if(boxed.length){if(pointer.shift){if(boxed.every(function(u){return selected.has(u.id)}))boxed.forEach(function(u){selected.delete(u.id)});else boxed.forEach(function(u){selected.add(u.id)})}else{selected.clear();boxed.forEach(function(u){selected.add(u.id)})}commandMode=null;orderSound();updateHUD()}return}
+    var cp={x:pointer.startX,y:pointer.startY},hit=unitAt(cp,null,'blue'),now=performance.now();
+    if(commandMode==='unload'){selectedUnits().forEach(function(t){if(t.type==='transport')orderUnload(t,cp.x,cp.y)});commandPing={x:cp.x,y:cp.y,kind:'unload',life:.5};commandMode=null;orderSound();updateHUD();return}
+    if(commandMode==='attack'){var ahit=unitAt(cp,'red');if(ahit)issueAttack(ahit,e.shiftKey);else issueMove(cp.x,cp.y,true,e.shiftKey);updateHUD();return}
     if(hit&&hit.team==='blue'){
-      if(lastFriendlyClick.id===hit.id&&now-lastFriendlyClick.time<360&&!e.shiftKey){selectType(hit.type)}else{if(!e.shiftKey)selected.clear();if(e.shiftKey&&selected.has(hit.id))selected.delete(hit.id);else selected.add(hit.id)}
+      if((e.ctrlKey||e.metaKey)&&e.shiftKey){living('blue').forEach(function(u){if(u.type===hit.type)selected.add(u.id)});updateHUD()}else if(e.ctrlKey||e.metaKey){selectType(hit.type)}else if(lastFriendlyClick.id===hit.id&&now-lastFriendlyClick.time<360&&!e.shiftKey){selectType(hit.type)}else{if(!e.shiftKey)selected.clear();if(e.shiftKey&&selected.has(hit.id))selected.delete(hit.id);else selected.add(hit.id)}
       lastFriendlyClick={id:hit.id,time:now};orderSound();updateHUD();return;
     }
-    if(e.pointerType==='touch'&&selected.size){if(hit&&hit.team==='red')issueAttack(hit);else issueMove(p.x,p.y,false)}
-    else{selected.clear();commandMode=null;updateHUD()}
+    if(e.pointerType==='touch'&&selected.size){if(hit&&hit.team==='red')issueAttack(hit);else issueMove(cp.x,cp.y,false)}
+    /* mouse click on ground/enemy: selection unchanged (SC2); Esc clears */
   });
   canvas.addEventListener('contextmenu',function(e){e.preventDefault();initAudio();if(!running||paused)return;var p=pos(e),hit=unitAt(p,'red');
     if(hit){issueAttack(hit,e.shiftKey);updateHUD();return}
-    var friend=unitAt(p,'blue');
+    var friend=unitAt(p,'blue',null,-8);
     if(friend&&friend.type==='transport'&&selectedUnits().some(function(u){return u.type==='marine'})){issueLoad(selectedUnits(),friend);updateHUD();return}
     if(friend&&friend.type==='marine'){var list=selectedUnits();if(list.length){list.forEach(function(u){u.follow=friend;u.move=null;u.target=null;u.boarding=null;u.queue=[];u.hold=false});commandPing={x:friend.x,y:friend.y,kind:'move',life:.5};commandMode=null;orderSound();updateHUD();return}}
     issueMove(p.x,p.y,false,e.shiftKey);updateHUD()});
@@ -462,7 +462,7 @@
     if(key==='t'){stimSelected();commandMode=null}
     if(key==='d'&&selectedUnits().some(function(u){return u.type==='transport'})){commandMode='unload';orderSound();updateHUD()}
     if(key==='p')togglePause();
-    if(key==='escape'){selected.clear();commandMode=null;updateHUD()}
+    if(key==='escape'){pointer.down=false;pointer.drag=false;selected.clear();commandMode=null;updateHUD()}
   });
 
   function drawGrid(){

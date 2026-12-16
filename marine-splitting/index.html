@@ -166,7 +166,7 @@
       <span><b>A</b> + click: attack-move · <b>T</b> stim · <b>S</b> stop · <b>H</b> hold · <b>P</b> pause</span>
     </div>
   </section>
-  <div class="hint">Right-click a baneling to focus fire · right-click a friendly marine to follow · Shift-click adds to selection · Shift + right-click queues orders · double-click selects all marines · Ctrl + 1–3 control groups · Esc clears selection · banelings explode on contact and when killed</div>
+  <div class="hint">Right-click a baneling to focus fire · right-click a friendly marine to follow · Shift-click adds/removes · Ctrl-click selects all marines · clicking ground keeps selection · Shift + right-click queues orders · double-click selects all marines · Ctrl + 1–3 control groups · Esc clears selection · banelings explode on contact and when killed</div>
 </main>
 <script>
 (function(){
@@ -213,8 +213,8 @@
   // 16 +19 vs Light = 35 vs marines, splash radius 2.2 (~65 u). It
   // explodes on contact and when killed, and the splash damages other
   // banelings, so packs chain-react.
-  var MARINE={hp:100,speed:67,range:148,damage:20,r:13};
-  var BANE={hp:30,speed:74,damage:35,splash:65,r:11};
+  var MARINE={hp:100,speed:67,range:148,damage:20,r:13,pickR:32};
+  var BANE={hp:30,speed:74,damage:35,splash:65,r:11,pickR:28};
   var audio=null;
   function initAudio(){
     try{if(!audio)audio=new(window.AudioContext||window.webkitAudioContext)();if(audio.state==='suspended')audio.resume();}catch(e){}
@@ -242,7 +242,7 @@
     var cols=count<=6?2:count<=16?3:4,rows=Math.ceil(count/cols),row=Math.floor(i/cols),col=i%cols;
     var x=170+(col-(cols-1)/2)*46;
     var y=world.h/2+(row-(rows-1)/2)*64+(col%2)*10;
-    return {id:'blue'+i,team:'blue',type:'marine',x:x,y:y,vx:0,vy:0,r:MARINE.r,hp:MARINE.hp,maxHp:MARINE.hp,speed:MARINE.speed,range:MARINE.range,sight:SIGHT,reload:Math.random()*.5,target:null,move:null,queue:[],follow:null,stim:0,walk:0,dead:false,angle:0,hold:false,flash:0,hit:0};
+    return {id:'blue'+i,team:'blue',type:'marine',x:x,y:y,vx:0,vy:0,r:MARINE.r,pickR:MARINE.pickR,hp:MARINE.hp,maxHp:MARINE.hp,speed:MARINE.speed,range:MARINE.range,sight:SIGHT,reload:Math.random()*.5,target:null,move:null,queue:[],follow:null,stim:0,walk:0,dead:false,angle:0,hold:false,flash:0,hit:0};
   }
   function makeBane(i,count){
     // wide front on the east side so the bust arrives together instead
@@ -252,7 +252,7 @@
     var rowGap=Math.min(52,(world.h-90)/Math.max(1,rows-1||1));
     var x=845+(col-(cols-1)/2)*46+(Math.random()-.5)*10;
     var y=world.h/2+(row-(rows-1)/2)*rowGap+(Math.random()-.5)*8;
-    return {id:'red'+i,team:'red',type:'bane',x:x,y:y,vx:0,vy:0,r:BANE.r,hp:BANE.hp,maxHp:BANE.hp,speed:BANE.speed*(0.96+Math.random()*0.08),range:0,sight:SIGHT,reload:0,target:null,move:null,queue:[],follow:null,stim:0,walk:Math.random()*6,dead:false,angle:Math.PI,hold:false,flash:0,hit:0,aiTimer:Math.random()*.4,pulse:Math.random()*6};
+    return {id:'red'+i,team:'red',type:'bane',x:x,y:y,vx:0,vy:0,r:BANE.r,pickR:BANE.pickR,hp:BANE.hp,maxHp:BANE.hp,speed:BANE.speed*(0.96+Math.random()*0.08),range:0,sight:SIGHT,reload:0,target:null,move:null,queue:[],follow:null,stim:0,walk:Math.random()*6,dead:false,angle:Math.PI,hold:false,flash:0,hit:0,aiTimer:Math.random()*.4,pulse:Math.random()*6};
   }
   function reset(){
     units=[];bullets=[];particles=[];rings=[];
@@ -498,32 +498,36 @@
     living('blue').forEach(function(u){selected.add(u.id)});updateHUD();
   }
   function pos(e){var r=canvas.getBoundingClientRect();return{x:(e.clientX-r.left)/r.width*world.w,y:(e.clientY-r.top)/r.height*world.h}}
-  function unitAt(p,team){var hit=null,hd=1e9;units.forEach(function(u){if(!u.dead&&(!team||u.team===team)){var d=Math.hypot(u.x-p.x,u.y-p.y);if(d<u.r+14&&d<hd){hit=u;hd=d}}});return hit}
+  function unitAt(p,team,prefer,pad){var hit=null,hd=1e9,scale=world.w/Math.max(1,canvas.getBoundingClientRect().width);units.forEach(function(u){if(!u.dead&&(!team||u.team===team)){var d=Math.hypot(u.x-p.x,u.y-p.y),pr=Math.max((u.pickR||u.r+16)+(pad||0),18*scale),score=d-(prefer&&u.team===prefer?8:0);if(d<pr&&score<hd){hit=u;hd=score}}});return hit}
   canvas.addEventListener('pointerdown',function(e){initAudio();if(!running||paused||e.button!==0)return;var p=pos(e);pointer.down=true;pointer.x=pointer.startX=p.x;pointer.y=pointer.startY=p.y;pointer.drag=false;pointer.shift=e.shiftKey;canvas.setPointerCapture(e.pointerId)});
-  canvas.addEventListener('pointermove',function(e){if(!pointer.down)return;var p=pos(e);pointer.x=p.x;pointer.y=p.y;if(Math.hypot(p.x-pointer.startX,p.y-pointer.startY)>12)pointer.drag=true});
+  canvas.addEventListener('pointermove',function(e){if(!pointer.down)return;var p=pos(e);pointer.x=p.x;pointer.y=p.y;if(Math.hypot(p.x-pointer.startX,p.y-pointer.startY)>Math.max(6,10*world.w/Math.max(1,canvas.getBoundingClientRect().width)))pointer.drag=true});
   canvas.addEventListener('pointerup',function(e){
     if(!pointer.down)return;var p=pos(e);pointer.down=false;
     if(pointer.drag){
       var x1=Math.min(pointer.startX,p.x),x2=Math.max(pointer.startX,p.x),y1=Math.min(pointer.startY,p.y),y2=Math.max(pointer.startY,p.y);
-      if(!pointer.shift)selected.clear();
-      units.forEach(function(u){if(!u.dead&&u.team==='blue'&&u.x>=x1&&u.x<=x2&&u.y>=y1&&u.y<=y2)selected.add(u.id)});
-      commandMode=null;orderSound();updateHUD();return;
+      var boxed=units.filter(function(u){return !u.dead&&u.team==='blue'&&u.x>=x1&&u.x<=x2&&u.y>=y1&&u.y<=y2});
+      if(boxed.length){
+        if(pointer.shift){if(boxed.every(function(u){return selected.has(u.id)}))boxed.forEach(function(u){selected.delete(u.id)});else boxed.forEach(function(u){selected.add(u.id)})}
+        else{selected.clear();boxed.forEach(function(u){selected.add(u.id)})}
+        commandMode=null;orderSound();updateHUD();
+      }
+      return;
     }
-    var hit=unitAt(p),now=performance.now();
-    if(commandMode==='attack'){if(hit&&hit.team==='red')issueAttack(hit,e.shiftKey);else issueMove(p.x,p.y,true,e.shiftKey);commandMode=null;updateHUD();return}
+    var cp={x:pointer.startX,y:pointer.startY},hit=unitAt(cp,null,'blue'),now=performance.now();
+    if(commandMode==='attack'){var ahit=unitAt(cp,'red');if(ahit)issueAttack(ahit,e.shiftKey);else issueMove(cp.x,cp.y,true,e.shiftKey);commandMode=null;updateHUD();return}
     if(hit&&hit.team==='blue'){
-      if(lastFriendlyClick.id===hit.id&&now-lastFriendlyClick.time<360&&!e.shiftKey){selectAll()}
+      if(e.ctrlKey||e.metaKey){selectAll()}else if(lastFriendlyClick.id===hit.id&&now-lastFriendlyClick.time<360&&!e.shiftKey){selectAll()}
       else{if(!e.shiftKey)selected.clear();if(e.shiftKey&&selected.has(hit.id))selected.delete(hit.id);else selected.add(hit.id)}
       lastFriendlyClick={id:hit.id,time:now};orderSound();updateHUD();return;
     }
-    if(e.pointerType==='touch'&&selected.size){if(hit&&hit.team==='red')issueAttack(hit);else issueMove(p.x,p.y,false)}
-    else{selected.clear();commandMode=null;updateHUD()}
+    if(e.pointerType==='touch'&&selected.size){if(hit&&hit.team==='red')issueAttack(hit);else issueMove(cp.x,cp.y,false)}
+    /* mouse click on ground/enemy: selection unchanged (SC2); Esc clears */
   });
   canvas.addEventListener('contextmenu',function(e){
     e.preventDefault();initAudio();if(!running||paused)return;
     var p=pos(e),hit=unitAt(p,'red');
     if(hit){issueAttack(hit,e.shiftKey);updateHUD();return}
-    var friend=unitAt(p,'blue');
+    var friend=unitAt(p,'blue',null,-8);
     if(friend){var list=selectedUnits();if(list.length){list.forEach(function(u){if(u!==friend){u.follow=friend;u.move=null;u.target=null;u.queue=[];u.hold=false}});commandPing={x:friend.x,y:friend.y,kind:'move',life:.5};commandMode=null;orderSound();updateHUD();return}}
     issueMove(p.x,p.y,false,e.shiftKey);updateHUD();
   });
@@ -551,7 +555,7 @@
     if(key==='s'){stopSelected();commandMode=null;updateHUD()}
     if(key==='h'){holdSelected();commandMode=null;updateHUD()}
     if(key==='p')togglePause();
-    if(key==='escape'){selected.clear();commandMode=null;updateHUD()}
+    if(key==='escape'){pointer.down=false;pointer.drag=false;selected.clear();commandMode=null;updateHUD()}
   });
 
   function drawGrid(){
