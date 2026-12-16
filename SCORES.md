@@ -2,7 +2,7 @@
 
 Public leaderboards for the browser games, arcade-style: three-letter
 initials, no accounts. Live in **Space Combat**, **Top-Down Racer**, **Reaper Tactics**
-(single player), **Marine Splitting**, **Marine Tactics**, **Pong**
+(vs zerglings and vs AI reapers), **Marine Splitting**, **Marine Tactics**, **Pong**
 (vs AI) and **Nim** (vs AI) — every game on the portfolio;
 the shared code is [`scores.js`](scores.js) at the repo root.
 
@@ -40,11 +40,11 @@ that don't match, so tampered entries sit in the database but never render.
 |---|---|---|
 | Space Combat | one per drone kill; type 0 scout / 1 hunter / 2 drifter, 1 pt each | event count (= HITS) |
 | Top-Down Racer | checkpoint every 5 s survived (type 0) + final crash event (type 1) | last timestamp = survival seconds |
-| Reaper Tactics | one per zergling kill, single player only (type 0, 100 pts); on victory, one per full 10 HP remaining across surviving reapers (type 1, 10 pts) + victory marker (type 2, 0 pts) | kills + health + time bonus (below); defeat = kills only |
+| Reaper Tactics | one per enemy kill — zergling or AI reaper (type 0, 100 pts); on victory, one per full 10 HP remaining across surviving reapers (type 1, 10 pts) + victory marker (type 2 vs zerglings / type 3 vs AI reapers, 0 pts) | kills + health + time bonus (below); defeat = kills only |
 | Marine Splitting | one per baneling shot/chain-killed (type 0, 100 pts; contact detonations don't score); on victory, one per full 10 HP remaining across surviving marines (type 1, 10 pts) + victory marker (type 2, 0 pts) | kills + health + time bonus (below); defeat = kills only |
 | Marine Tactics | one per enemy marine killed (type 0, 1 pt) + one per surviving friendly marine on victory (type 1, 5 pts) | kills + 5 × survivors |
 | Pong | one per point scored vs the AI (type 0, 1 pt) + one on match win (type 1, 5 pts); vs-AI mode only, local duel posts nothing | points + 5 if match won |
-| Nim | one per win in the current streak vs the AI (type 0, 1 pt), timestamps from streak start; panel offered at streak ≥ 2 (on the win, and again when the streak ends) | streak length |
+| Nim | one per win in the current streak vs the AI (1 pt; event type = difficulty, 0 easy … 3 perfect), timestamps from streak start; panel offered at streak ≥ 2 (on the win, and again when the streak ends) | streak length |
 
 Reaper Tactics and Marine Splitting have configurable force sizes, so
 their boards mix setups (a 1v4 clear and an 8v26 clear rank together).
@@ -55,7 +55,9 @@ types or split the boards.
 everything every time, so kills alone don't discriminate between runs.
 Victory therefore also scores remaining health (type 1 events above)
 and speed: clear time is the last kill event's timestamp, par scales
-with kills (Reaper: 15 s + 4 s/kill, so 1v4 par is 31 s; Splitting:
+with kills (Reaper vs zerglings: 15 s + 4 s/kill, so 1v4 par is 31 s;
+Reaper vs AI reapers: 14 s + 6 s/kill, so 1v1 par is 20 s — sim bot
+clears in ~15 s; Splitting:
 5 s + 0.5 s/kill, so 12v24 par is 17 s — tuned from sims, where a bot
 clears 1v4 in ~11 s and a 12v24 bust in ~6 s), and the bonus is
 `max(0, par − clear) × 5` points. The type 2 marker is how derivation

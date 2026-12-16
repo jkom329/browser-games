@@ -47,13 +47,15 @@ const FETCH_SCAN_LIMIT = 500;
 // (last event timestamp), so it has no point table.
 export const POINT_VALUES = {
   'space-combat': { 0: 1, 1: 1, 2: 1 }, // 0 scout, 1 hunter, 2 drifter drone
-  // 0 zergling kill, 1 per full 10 HP remaining on victory, 2 victory marker
-  'reaper-tactics': { 0: 100, 1: 10, 2: 0 },
+  // 0 enemy kill (zergling or AI reaper), 1 per full 10 HP remaining on
+  // victory, 2 victory marker (vs zerglings), 3 victory marker (vs AI
+  // reapers — longer fights, so a longer par below)
+  'reaper-tactics': { 0: 100, 1: 10, 2: 0, 3: 0 },
   // 0 baneling kill, 1 per full 10 HP remaining on victory, 2 victory marker
   'marine-splitting': { 0: 100, 1: 10, 2: 0 },
   'marine-tactics': { 0: 1, 1: 5 }, // 0 enemy marine kill, 1 surviving marine (victory)
   'pong': { 0: 1, 1: 5 }, // 0 point vs AI, 1 match win (vs AI only)
-  'nim': { 0: 1 }, // 0 win in current streak vs AI (posted at streak >= 2)
+  'nim': { 0: 1, 1: 1, 2: 1, 3: 1 }, // win in streak vs AI; type = difficulty (0 easy … 3 perfect)
 };
 
 // Reaper Tactics / Marine Splitting: on a win you kill everything every
@@ -62,7 +64,10 @@ export const POINT_VALUES = {
 // from the last kill's timestamp vs a par that scales with kill count.
 // Defeat logs have no marker: score is kills only.
 export const TIME_BONUS = {
-  'reaper-tactics': { parBase: 15, parPerKill: 4, ptsPerSec: 5 },
+  'reaper-tactics': { parBase: 15, parPerKill: 4, ptsPerSec: 5,
+    // Vs-AI reaper fights run much longer (retreats + regen): par tuned
+    // from sims so a clean 1v1 win earns a real but not dominant bonus.
+    vsAi: { parBase: 14, parPerKill: 6 } },
   // Par tuned from sims: a 12v24 bust resolves in ~6 s for a bot, so
   // par 17 s leaves headroom for human reaction without maxing out.
   'marine-splitting': { parBase: 5, parPerKill: 0.5, ptsPerSec: 5 },
@@ -72,18 +77,20 @@ export const TIME_BONUS = {
 // arrays (as stored). Other games get { total } only.
 export function deriveBreakdown(game, events, types) {
   const table = POINT_VALUES[game] || {};
-  let kills = 0, health = 0, lastKillMs = null, victory = false;
+  let kills = 0, health = 0, lastKillMs = null, victory = false, vsAi = false;
   for (let i = 0; i < events.length; i++) {
     if (types[i] === 0) { kills += table[0] ?? 0; lastKillMs = events[i]; }
     else if (types[i] === 1) health += table[1] ?? 0;
     else if (types[i] === 2) victory = true;
+    else if (types[i] === 3) { victory = true; vsAi = true; }
   }
   const cfg = TIME_BONUS[game];
   let time = 0, clearSeconds = null, par = null;
   if (cfg && victory) {
     const killCount = types.filter((k) => k === 0).length;
     clearSeconds = (lastKillMs ?? events[events.length - 1]) / 1000;
-    par = cfg.parBase + cfg.parPerKill * killCount;
+    const parCfg = vsAi && cfg.vsAi ? cfg.vsAi : cfg;
+    par = parCfg.parBase + parCfg.parPerKill * killCount;
     time = Math.round(Math.max(0, par - clearSeconds) * cfg.ptsPerSec);
   }
   return { total: kills + health + time, kills, health, time, victory, clearSeconds, par };

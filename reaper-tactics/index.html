@@ -59,12 +59,12 @@
     .count-row output{font-family:"Barlow Condensed",sans-serif;font-size:24px;font-weight:700;text-align:center;line-height:1}
     .count-row input[type=range]{width:100%;accent-color:var(--blue);margin:0}
     .count-row.lings input[type=range]{accent-color:var(--red)}
-    .mode-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .mode-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
     .mode-btn{border:1px solid var(--line);background:var(--panel);padding:10px 12px;cursor:pointer;text-align:left}
     .mode-btn:hover{border-color:var(--ink)}
     .mode-btn b{display:block;font-family:"Barlow Condensed",sans-serif;font-size:19px;text-transform:uppercase;margin-bottom:3px}
     .mode-btn span{font-size:11px;color:var(--muted);line-height:1.35}
-    .mode-btn.solo b{color:var(--blue)} .mode-btn.duo b{color:var(--red)}
+    .mode-btn.solo b{color:var(--blue)} .mode-btn.duo b{color:var(--red)} .mode-btn.vsai b{color:#7c4dbd}
     .secondary{width:100%;border:1px solid var(--line);background:transparent;padding:11px 18px;cursor:pointer;text-transform:uppercase;letter-spacing:.08em;margin-top:10px;font-size:12px}
     .controls{display:grid;grid-template-columns:minmax(220px,.6fr) 1fr;gap:10px}
     .readout{border:1px solid var(--line);background:var(--panel);padding:11px 14px;display:flex;align-items:center;gap:10px;min-width:210px}
@@ -88,6 +88,7 @@
       .controls{grid-template-columns:1fr}.readout{min-width:0;justify-content:center}.mouse-guide{justify-content:center;gap:11px;padding:8px;font-size:9px}.mouse-guide span{white-space:normal}
       .briefing,.result{padding:10px}.brief-card{padding:15px}.brief-card h1{font-size:36px;margin-bottom:9px}.brief-card h2{font-size:38px;margin-bottom:10px}.brief-card p{font-size:10px;line-height:1.35;margin-bottom:10px}.orders{grid-template-columns:1fr 1fr;margin:10px 0}.order{min-height:0;padding:8px}.order b{font-size:14px;margin-bottom:2px}.order span{font-size:8.5px;line-height:1.2}.primary{padding:11px}
       .hint{display:none}
+      .mode-row{grid-template-columns:1fr;gap:7px}.mode-btn{padding:8px 10px}
       .force-setup{padding:9px 10px}.force-setup .matchup{font-size:19px;margin-bottom:4px}
       .count-row{grid-template-columns:84px 26px 1fr 26px 28px;gap:6px;margin-top:6px}
       .count-row .step{width:26px;height:26px}.count-row output{font-size:21px}.count-row label b{font-size:13px}
@@ -139,14 +140,14 @@
         <div class="force-setup" aria-label="Force size">
           <p class="matchup" id="matchup"><span class="b">1 reaper</span><span class="vs">vs</span><span class="r">4 zerglings</span></p>
           <div class="count-row">
-            <label for="reaperRange"><b>Reapers</b>both modes</label>
+            <label for="reaperRange"><b>Reapers</b>all modes</label>
             <button class="step" id="reaperMinus" aria-label="Fewer reapers">−</button>
             <input type="range" id="reaperRange" min="1" max="8" step="1" value="1" aria-label="Number of reapers" />
             <button class="step" id="reaperPlus" aria-label="More reapers">+</button>
             <output id="reaperOut" for="reaperRange">1</output>
           </div>
           <div class="count-row lings">
-            <label for="lingRange"><b>Zerglings</b>single player</label>
+            <label for="lingRange"><b>Zerglings</b>vs zerglings only</label>
             <button class="step" id="lingMinus" aria-label="Fewer zerglings">−</button>
             <input type="range" id="lingRange" min="1" max="26" step="1" value="4" aria-label="Number of zerglings" />
             <button class="step" id="lingPlus" aria-label="More zerglings">+</button>
@@ -155,6 +156,7 @@
         </div>
         <div class="mode-row">
           <button class="mode-btn solo" id="soloBtn"><b>Single player</b><span id="soloDesc">1 reaper vs 4 zerglings (no speed upgrade). Kiting wins; standing still doesn't.</span></button>
+          <button class="mode-btn vsai" id="vsaiBtn"><b>Vs AI reapers</b><span id="vsaiDesc">Reaper vs reaper, 1 a side. The AI kites, throws KD8s, and retreats to regenerate.</span></button>
           <button class="mode-btn duo" id="duoBtn"><b>Two player</b><span id="duoDesc">Reaper vs reaper, 1 a side, same screen. Mouse vs keyboard.</span></button>
         </div>
       </div>
@@ -191,6 +193,7 @@
   var pointer={down:false,x:0,y:0,startX:0,startY:0,drag:false,shift:false};
   var commandMode=null,commandPing=null,lastFriendlyClick={id:null,time:0},groups={},SIGHT=260,scoreEvents=[];
   var p2={x:820,y:310,keys:{}};
+  var aiStats={grenades:0,retreats:0};
   // Force sizes, chosen on the briefing screen. Defaults mirror an initial
   // SC2 engagement (1 reaper vs 4 lings); maximums are the original build's
   // 8 reapers / 26 zerglings. Reaper count applies to both modes (equal
@@ -216,6 +219,7 @@
     document.getElementById('matchup').innerHTML='<span class="b">'+r+' reaper'+(r===1?'':'s')+'</span><span class="vs">vs</span><span class="r">'+l+' zergling'+(l===1?'':'s')+'</span>';
     document.getElementById('soloDesc').textContent=r+' reaper'+(r===1?'':'s')+' vs '+l+' zergling'+(l===1?'':'s')+' (no speed upgrade). Kiting wins; standing still doesn\'t.';
     document.getElementById('duoDesc').textContent='Reaper vs reaper, '+r+' a side, same screen. Mouse vs keyboard.';
+    document.getElementById('vsaiDesc').textContent='Reaper vs reaper, '+r+' a side. The AI kites, throws KD8s, and retreats to regenerate.';
     if(!running){blueCount.textContent=r;redCount.textContent=l}
   }
   function setCounts(r,l){counts.reapers=clampCount(r,REAPER_MIN,REAPER_MAX,counts.reapers);counts.lings=clampCount(l,LING_MIN,LING_MAX,counts.lings);saveCounts();syncSetupUI()}
@@ -306,7 +310,7 @@
     var cx=team==='blue'?146:854;
     var x=cx+(col-(cols-1)/2)*52*(team==='blue'?1:-1);
     var y=world.h/2+(row-(rows-1)/2)*105+(cols>1?(col?22:-12):0);
-    return {id:team+'R'+i,team:team,type:'reaper',light:true,x:x,y:y,vx:0,vy:0,kx:0,ky:0,r:REAPER.r,pickR:REAPER.pickR,hp:REAPER.hp,maxHp:REAPER.hp,speed:REAPER.speed,range:REAPER.range,sight:SIGHT,reload:Math.random()*.6,grenadeCd:0,target:null,move:null,queue:[],follow:null,walk:0,dead:false,angle:team==='blue'?0:Math.PI,hold:false,flash:0,hit:0,lastHurt:-99,elev:0,jumpT:0,aiTimer:Math.random()};
+    return {id:team+'R'+i,team:team,type:'reaper',light:true,x:x,y:y,vx:0,vy:0,kx:0,ky:0,r:REAPER.r,pickR:REAPER.pickR,hp:REAPER.hp,maxHp:REAPER.hp,speed:REAPER.speed,range:REAPER.range,sight:SIGHT,reload:Math.random()*.6,grenadeCd:0,target:null,move:null,queue:[],follow:null,walk:0,dead:false,angle:team==='blue'?0:Math.PI,hold:false,flash:0,hit:0,lastHurt:-99,elev:0,jumpT:0,aiTimer:Math.random(),aiState:'fight',aiRetreats:0,aiThink:Math.random()*.18,aiStrafe:Math.random()<.5?-1:1,aiFirePause:0,aiGrenadeReadyAt:0,aiDest:null};
   }
   function makeLing(i,count){
     // up to four columns on the east side, centered vertically at any count;
@@ -323,11 +327,12 @@
     selected.clear();selected2.clear();clock=0;scoreEvents=[];ended=false;paused=false;running=true;commandMode=null;commandPing=null;last=performance.now();
     p2.x=820;p2.y=310;p2.keys={};
     for(var i=0;i<counts.reapers;i++)units.push(makeReaper('blue',i,counts.reapers));
-    if(mode==='duo'){for(i=0;i<counts.reapers;i++)units.push(makeReaper('red',i,counts.reapers));}
+    aiStats={grenades:0,retreats:0};
+    if(mode==='duo'||mode==='vsai'){for(i=0;i<counts.reapers;i++)units.push(makeReaper('red',i,counts.reapers));}
     else{for(i=0;i<counts.lings;i++)units.push(makeLing(i,counts.lings));}
     document.getElementById('blueName').textContent=mode==='duo'?'Player 1 reapers':'Your reapers';
-    document.getElementById('redName').textContent=mode==='duo'?'Player 2 reapers':'Zerglings';
-    document.getElementById('redLabel').textContent=mode==='duo'?'Keyboard':'Hostile force';
+    document.getElementById('redName').textContent=mode==='duo'?'Player 2 reapers':mode==='vsai'?'AI reapers':'Zerglings';
+    document.getElementById('redLabel').textContent=mode==='duo'?'Keyboard':mode==='vsai'?'Computer':'Hostile force';
     document.getElementById('guide').innerHTML=mode==='duo'
       ?'<span><b>P1 mouse:</b> select / right-click move · <b>A</b> attack-move · <b>G</b> KD8</span><span><b>P2 keys:</b> arrows cursor · <b>Enter</b> select all · <b>.</b> move · <b>,</b> attack-move · <b>L</b> KD8 · <b>/</b> stop</span>'
       :'<span><i class="mouse-icon left" aria-hidden="true"></i><b>Left:</b> select / drag box</span><span><i class="mouse-icon right" aria-hidden="true"></i><b>Right:</b> move (no firing)</span><span><b>A</b> + click: attack-move · <b>G</b> KD8 · <b>S</b> stop · <b>H</b> hold · <b>P</b> pause</span>';
@@ -475,6 +480,102 @@
     }
     moveUnit(u,tx,ty,dt);
   }
+
+  // --- Vs-AI reapers -----------------------------------------------------
+  // SC2 reaper micro, not a suicide charge: focus the weakest target in
+  // reach, stutter-step (fire, step back through the 0.79s volley
+  // cooldown, step in), KD8 clustered enemies (with jitter, so it's
+  // dodgeable), and below ~40% HP disengage — preferably onto high
+  // ground — until Combat Drugs regen brings it back, then re-engage.
+  // Human-ish limits: decisions tick every ~0.14-0.22s and firing costs
+  // a brief stationary pause, so a player who kites/grenades well wins
+  // the 1v1; standing still gets out-traded.
+  function aiFocusTarget(u){
+    var foes=living('blue');if(!foes.length)return null;
+    var inReach=foes.filter(function(f){return dist(u,f)<=u.range+90});
+    var pool=inReach.length?inReach:foes;
+    pool.sort(function(a,b){return (a.hp-b.hp)||(dist(u,a)-dist(u,b))});
+    return pool[0];
+  }
+  function aiRetreatPoint(u){
+    var foes=living('blue'),cands=[{x:880,y:u.y},{x:880,y:world.h/2}];
+    cliffs.forEach(function(c){cands.push({x:c.x+c.w/2,y:c.y+c.h/2})});
+    var near=nearestEnemy(u);
+    if(near){var a=Math.atan2(u.y-near.y,u.x-near.x);cands.push({x:u.x+Math.cos(a)*300,y:u.y+Math.sin(a)*300})}
+    var best=null,bs=-1e9;
+    cands.forEach(function(c){
+      c.x=Math.max(24,Math.min(world.w-24,c.x));c.y=Math.max(24,Math.min(world.h-24,c.y));
+      var minFoe=1e9;foes.forEach(function(f){minFoe=Math.min(minFoe,Math.hypot(f.x-c.x,f.y-c.y))});
+      var score=minFoe+(elevAt(c.x,c.y)===1?70:0)-Math.hypot(u.x-c.x,u.y-c.y)*.35;
+      if(score>bs){bs=score;best=c}
+    });
+    return best;
+  }
+  function aiMaybeGrenade(u,foe){
+    var foes=living('blue'),best=null,bestCount=0,bestCentroid=null;
+    foes.forEach(function(f){
+      var cluster=foes.filter(function(o){return Math.hypot(o.x-f.x,o.y-f.y)<=65});
+      if(cluster.length>bestCount){
+        bestCount=cluster.length;best=f;
+        bestCentroid={x:cluster.reduce(function(n,o){return n+o.x},0)/cluster.length,
+                      y:cluster.reduce(function(n,o){return n+o.y},0)/cluster.length};
+      }
+    });
+    var tx=null,ty=null;
+    if(bestCount>=2&&dist(u,best)<=340){tx=bestCentroid.x;ty=bestCentroid.y}
+    else if(u.aiState==='retreat'&&dist(u,foe)<=240){tx=foe.x;ty=foe.y} // cover the retreat
+    else if(foes.length===1&&dist(u,foe)<=260&&foe.hp<=32){tx=foe.x;ty=foe.y} // finisher / knockback
+    if(tx===null)return;
+    // inaccuracy: a moving player can dodge the blast center
+    if(throwGrenade(u,tx+(Math.random()-.5)*48,ty+(Math.random()-.5)*48)){
+      aiStats.grenades++;
+      u.aiGrenadeReadyAt=clock+1+Math.random()*1.5;
+    }
+  }
+  function updateAIReaper(u,dt){
+    u.aiThink-=dt;u.aiFirePause=Math.max(0,u.aiFirePause-dt);
+    var foe=aiFocusTarget(u);
+    if(!foe){u.vx=u.vy=0;return}
+    var d=dist(u,foe);
+    if(u.aiThink<=0){
+      u.aiThink=.14+Math.random()*.08;
+      // Retreat threshold escalates per retreat (40% -> 25% -> 12%):
+      // the dance is real, but the AI eventually commits instead of
+      // regen-looping forever against a passive opponent.
+      var retreatAt=u.maxHp*(u.aiRetreats===0?.4:u.aiRetreats===1?.25:.12);
+      if(u.aiState!=='retreat'&&u.hp<=retreatAt){u.aiState='retreat';u.aiRetreats++;aiStats.retreats++;u.aiDest=aiRetreatPoint(u)}
+      else if(u.aiState==='retreat'&&u.hp>=u.maxHp*.85){u.aiState='fight';u.aiDest=null}
+      else if(u.aiState==='retreat'&&(!u.aiDest||Math.hypot(u.x-u.aiDest.x,u.y-u.aiDest.y)<26))u.aiDest=aiRetreatPoint(u);
+      if(u.grenadeCd<=0&&clock>=u.aiGrenadeReadyAt)aiMaybeGrenade(u,foe);
+      if(Math.random()<.25)u.aiStrafe*=-1;
+    }
+    u.angle=Math.atan2(foe.y-u.y,foe.x-u.x);
+    if(u.aiFirePause>0){u.vx=u.vy=0;return}
+    if(u.aiState==='retreat'){
+      if(d<=u.range&&u.reload<=0){fireVolley(u,foe);u.aiFirePause=.12;return}
+      var dest=u.aiDest||aiRetreatPoint(u);
+      moveUnit(u,dest.x,dest.y,dt);
+      return;
+    }
+    // fight: stutter-step around max range
+    var away=Math.atan2(u.y-foe.y,u.x-foe.x);
+    if(d<=u.range){
+      if(u.reload<=0){fireVolley(u,foe);u.aiFirePause=.12;return}
+      if(u.reload>.22){
+        // step back through most of the cooldown, with a strafe drift
+        moveUnit(u,u.x+Math.cos(away)*72-Math.sin(away)*u.aiStrafe*26,
+                   u.y+Math.sin(away)*72+Math.cos(away)*u.aiStrafe*26,dt);
+      }else{
+        // cooldown nearly up: step back into firing position
+        moveUnit(u,foe.x+Math.cos(away)*u.range*.92,foe.y+Math.sin(away)*u.range*.92,dt);
+      }
+      return;
+    }
+    // out of range: close to firing distance
+    moveUnit(u,foe.x+Math.cos(away)*u.range*.92-Math.sin(away)*u.aiStrafe*18,
+               foe.y+Math.sin(away)*u.range*.92+Math.cos(away)*u.aiStrafe*18,dt);
+  }
+
   function separate(){
     for(var i=0;i<units.length;i++)for(var j=i+1;j<units.length;j++){
       var a=units[i],b=units[j];if(a.dead||b.dead)continue;
@@ -510,7 +611,7 @@
         if(!(u.type==='ling'&&elevAt(nx,ny)!==elevAt(u.x,u.y)&&!inRamp(nx,ny))){u.x=nx;u.y=ny}
         u.kx*=Math.pow(.02,dt);u.ky*=Math.pow(.02,dt);
       }
-      if(u.type==='ling')updateLing(u,dt);else updateReaper(u,dt);
+      if(u.type==='ling')updateLing(u,dt);else if(mode==='vsai'&&u.team==='red')updateAIReaper(u,dt);else updateReaper(u,dt);
       var e=elevAt(u.x,u.y);
       if(e!==u.elev){if(u.type==='reaper')u.jumpT=.28;u.elev=e}
     }
@@ -543,8 +644,9 @@
   }
   function spark(x,y,team){for(var i=0;i<6;i++){var a=Math.random()*Math.PI*2,s=35+Math.random()*90;particles.push({x:x,y:y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:.25+Math.random()*.3,team:team})}}
   function kill(u){
-    // Arcade high scores (single player only): one event per zergling kill.
-    if(mode!=='duo'&&u.type==='ling')scoreEvents.push({t:Math.round(clock*1000),k:0});
+    // Arcade high scores (not in two-player): one event per enemy kill —
+    // zerglings in solo, AI reapers in vs-AI mode.
+    if(mode!=='duo'&&u.team==='red')scoreEvents.push({t:Math.round(clock*1000),k:0});
     u.dead=true;selected.delete(u.id);selected2.delete(u.id);spark(u.x,u.y,u.team);for(var i=0;i<8;i++)particles.push({x:u.x,y:u.y,vx:(Math.random()-.5)*120,vy:(Math.random()-.5)*120,life:.5+Math.random()*.5,team:u.team});tone('sawtooth',90,.28,.05,-45)}
   function checkEnd(){
     if(ended)return;
@@ -555,6 +657,9 @@
       if(mode==='duo'){
         title=b?'Player 1 wins':'Player 2 wins';
         text=(b?'Blue':'Red')+' reapers take the field with '+(b||r)+' still standing. Mouse '+(b?'beats':'falls to')+' keyboard this time.';
+      }else if(mode==='vsai'){
+        title=b?'AI reapers beaten':'Squad lost';
+        text=b?('You out-microed the AI with '+b+' reaper'+(b===1?'':'s')+' still standing.'):'The AI kited, grenaded, and regenerated its way through you. Chase the retreats — don\'t let it heal for free.';
       }else{
         title=b?'Swarm cleared':'Squad lost';
         text=b?('You cleared the swarm with '+b+' reaper'+(b===1?'':'s')+' still standing.'):'The lings got their surrounds. Keep moving, throw KD8s into the pack, and use the cliffs.';
@@ -565,7 +670,7 @@
       if(mode!=='duo'&&b){
         var hpLeft=living('blue').reduce(function(n,u){return n+Math.max(0,u.hp)},0);
         for(var hi=0;hi<Math.floor(hpLeft/10);hi++)scoreEvents.push({t:Math.round(clock*1000),k:1});
-        scoreEvents.push({t:Math.round(clock*1000),k:2});
+        scoreEvents.push({t:Math.round(clock*1000),k:mode==='vsai'?3:2}); // 3 = vs-AI victory (different par)
       }
       document.getElementById('resultTitle').textContent=title;
       document.getElementById('resultText').textContent=text;
@@ -694,6 +799,7 @@
   document.getElementById('lingMinus').addEventListener('click',function(){setCounts(counts.reapers,counts.lings-1)});
   document.getElementById('lingPlus').addEventListener('click',function(){setCounts(counts.reapers,counts.lings+1)});
   document.getElementById('soloBtn').addEventListener('click',function(){initAudio();reset('solo')});
+  document.getElementById('vsaiBtn').addEventListener('click',function(){initAudio();reset('vsai')});
   document.getElementById('duoBtn').addEventListener('click',function(){initAudio();reset('duo')});
   document.getElementById('restartBtn').addEventListener('click',function(){initAudio();reset()});
   document.getElementById('modeBtn').addEventListener('click',function(){result.classList.add('hidden');briefing.classList.remove('hidden');running=false;statusEl.textContent='Awaiting orders';syncSetupUI()});
@@ -885,7 +991,7 @@
   function loop(t){var dt=Math.min(.033,(t-last)/1000||0);last=t;if(running&&!paused&&!ended)update(dt);draw();requestAnimationFrame(loop)}
   pickTerrain();resize();syncSetupUI();draw();requestAnimationFrame(loop);
   // small hook for automated testing
-  window.ReaperTactics={reset:reset,counts:function(){return{reapers:counts.reapers,lings:counts.lings}},setCounts:setCounts,units:function(){return units},state:function(){return{mode:mode,running:running,ended:ended,clock:clock}},elevAt:elevAt,throwGrenade:throwGrenade,selectAll:selectAll,issueMove:issueMove,issueGrenades:issueGrenades,update:update,lingPathHop:lingPathHop,terrain:function(){return{cliffs:cliffs,ramps:ramps,name:terrainName}},scoreEvents:function(){return scoreEvents}};
+  window.ReaperTactics={reset:reset,counts:function(){return{reapers:counts.reapers,lings:counts.lings}},setCounts:setCounts,units:function(){return units},state:function(){return{mode:mode,running:running,ended:ended,clock:clock,aiStats:{grenades:aiStats.grenades,retreats:aiStats.retreats}}},elevAt:elevAt,throwGrenade:throwGrenade,selectAll:selectAll,issueMove:issueMove,issueGrenades:issueGrenades,update:update,lingPathHop:lingPathHop,terrain:function(){return{cliffs:cliffs,ramps:ramps,name:terrainName}},scoreEvents:function(){return scoreEvents}};
 })();
 </script>
 <script type="module">

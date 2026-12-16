@@ -99,6 +99,29 @@
       font-weight: 600;
     }
     .round-button:hover { background: var(--ink); color: var(--paper); }
+    .difficulty {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .difficulty[hidden] { display: none; }
+    .difficulty-label {
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .08em;
+    }
+    .difficulty-switch {
+      display: inline-grid;
+      grid-template-columns: repeat(4, 1fr);
+      padding: 3px;
+      background: var(--ghost);
+      border: 1px solid var(--faint);
+      border-radius: 9px;
+    }
+    .difficulty-note { color: var(--muted); font-size: 11px; }
     .scoreboard {
       display: grid;
       grid-template-columns: 1fr auto 1fr;
@@ -353,6 +376,17 @@
       <button class="round-button" id="newRound" type="button">NEW ROUND</button>
     </section>
 
+    <section class="difficulty" id="difficultyRow" aria-label="AI difficulty">
+      <span class="difficulty-label">AI difficulty</span>
+      <div class="difficulty-switch" role="group" aria-label="AI difficulty level">
+        <button class="mode-button difficulty-button" type="button" data-difficulty="easy" aria-pressed="false">EASY</button>
+        <button class="mode-button difficulty-button" type="button" data-difficulty="medium" aria-pressed="true">MEDIUM</button>
+        <button class="mode-button difficulty-button" type="button" data-difficulty="hard" aria-pressed="false">HARD</button>
+        <button class="mode-button difficulty-button" type="button" data-difficulty="perfect" aria-pressed="false">PERFECT</button>
+      </div>
+      <span class="difficulty-note" id="difficultyNote"></span>
+    </section>
+
     <section class="scoreboard" aria-label="Score">
       <div class="player">
         <span class="player-name" id="leftName">You</span>
@@ -391,7 +425,7 @@
         <summary>Rules</summary>
         <ol class="rules">
           <li>Take any number of remaining sticks from one row.</li>
-          <li>Players alternate turns. You cannot skip.</li>
+          <li>Players alternate turns. You cannot skip. Who moves first alternates each round.</li>
           <li>The round ends the moment one stick remains — the player who would have to take it loses.</li>
         </ol>
       </details>
@@ -419,6 +453,25 @@
       var rightScore = document.getElementById("rightScore");
 
       var mode = "ai";
+      // Nim is a solved game: perfect play from the 1-3-5-7 start wins
+      // for the second player, so a perfect AI with the human always
+      // first was literally unwinnable. Difficulty is therefore an AI
+      // mistake rate — with that probability the AI plays a random legal
+      // move instead of a winning one — and who moves first alternates
+      // each round. Perfect keeps the original behavior.
+      var DIFFICULTIES = {
+        easy:    { label: "Easy",    mistakeRate: 0.5,  note: "The computer blunders often." },
+        medium:  { label: "Medium",  mistakeRate: 0.25, note: "The computer slips up sometimes." },
+        hard:    { label: "Hard",    mistakeRate: 0.1,  note: "The computer rarely slips." },
+        perfect: { label: "Perfect", mistakeRate: 0,    note: "Solved-game play. Good luck." }
+      };
+      var difficulty = "medium";
+      try {
+        var savedDifficulty = window.localStorage.getItem("nim-difficulty");
+        if (savedDifficulty && DIFFICULTIES[savedDifficulty]) difficulty = savedDifficulty;
+      } catch (e) {}
+      var roundStarter = 0; // who moves first this round; alternates
+      var roundsStarted = 0;
       var rows = [];
       var turn = 0;
       var gameOver = false;
@@ -486,13 +539,17 @@
         if (aiTimer) window.clearTimeout(aiTimer);
         gameOver = false;
         aiThinking = false;
-        turn = 0;
+        // First move alternates each round (round 1: left player starts).
+        roundStarter = roundsStarted % 2;
+        roundsStarted += 1;
+        turn = roundStarter;
         drag = null;
         panel.classList.remove("thinking");
         resultEl.classList.remove("show");
         var sm0 = document.getElementById("scoreMount"); if (sm0) sm0.innerHTML = "";
         buildBoard();
         updateUI();
+        if (mode === "ai" && turn === 1) scheduleAI();
       }
 
       function setMode(nextMode) {
@@ -500,9 +557,29 @@
         mode = nextMode;
         score = { left: 0, right: 0 };
         streak = 0; streakEvents = [];
+        roundsStarted = 0;
+        document.getElementById("difficultyRow").hidden = mode !== "ai";
         aiButton.setAttribute("aria-pressed", mode === "ai" ? "true" : "false");
         duoButton.setAttribute("aria-pressed", mode === "duo" ? "true" : "false");
         startRound();
+      }
+
+      function syncDifficultyUI() {
+        document.querySelectorAll(".difficulty-button").forEach(function (btn) {
+          btn.setAttribute("aria-pressed", btn.dataset.difficulty === difficulty ? "true" : "false");
+        });
+        document.getElementById("difficultyNote").textContent = DIFFICULTIES[difficulty].note;
+      }
+
+      function setDifficulty(next) {
+        if (!DIFFICULTIES[next] || next === difficulty) { syncDifficultyUI(); return; }
+        difficulty = next;
+        try { window.localStorage.setItem("nim-difficulty", difficulty); } catch (e) {}
+        syncDifficultyUI();
+        // A streak is only meaningful at one difficulty: reset it and
+        // start a fresh round at the new level.
+        streak = 0; streakEvents = [];
+        if (mode === "ai") startRound();
       }
 
       function getMatch(row, index) {
@@ -604,7 +681,10 @@
           if (winner === 0) {
             if (streak === 0) { streakStart = performance.now(); streakEvents = []; }
             streak += 1;
-            streakEvents.push({ t: Math.round(performance.now() - streakStart), k: 0 });
+            // Event type encodes difficulty (0 easy … 3 perfect) so the
+            // board log records what the streak was earned against.
+            var difficultyIndex = Object.keys(DIFFICULTIES).indexOf(difficulty);
+            streakEvents.push({ t: Math.round(performance.now() - streakStart), k: difficultyIndex });
             if (streak >= 2) showPanel = true;
           } else {
             if (streak >= 2) showPanel = true;
@@ -612,7 +692,7 @@
           }
           var sm = document.getElementById("scoreMount");
           if (showPanel && sm && window.ArcadeScores) {
-            window.ArcadeScores.mountScorePanel(sm, { game: "nim", events: streakEvents.slice(), scoreText: String(streakEvents.length) + " win streak" });
+            window.ArcadeScores.mountScorePanel(sm, { game: "nim", events: streakEvents.slice(), scoreText: String(streakEvents.length) + " win streak · " + DIFFICULTIES[difficulty].label });
             if (winner !== 0) streakEvents = [];
           }
         }
@@ -655,6 +735,12 @@
             next[row] -= take;
             if (total - take > 0 && !isWinning(next)) winning.push(move);
           }
+        }
+        // Difficulty: with the mistake probability, blunder — play a
+        // random legal move instead of a winning one. (In a lost
+        // position every move loses against perfect replies anyway.)
+        if (Math.random() < DIFFICULTIES[difficulty].mistakeRate) {
+          return valid[Math.floor(Math.random() * valid.length)];
         }
         var pool = winning.length ? winning : valid;
         return pool[Math.floor(Math.random() * pool.length)];
@@ -737,12 +823,28 @@
         }
       });
 
+      document.querySelectorAll(".difficulty-button").forEach(function (btn) {
+        btn.addEventListener("click", function () { setDifficulty(btn.dataset.difficulty); });
+      });
       aiButton.addEventListener("click", function () { setMode("ai"); });
       duoButton.addEventListener("click", function () { setMode("duo"); });
       document.getElementById("newRound").addEventListener("click", startRound);
       document.getElementById("playAgain").addEventListener("click", startRound);
 
+      syncDifficultyUI();
       startRound();
+      // small hook for automated testing
+      window.Nim = {
+        state: function () { return { mode: mode, turn: turn, gameOver: gameOver, difficulty: difficulty, roundStarter: roundStarter, streak: streak, score: { left: score.left, right: score.right } }; },
+        rows: function () { return rows.map(function (r) { return r.slice(); }); },
+        rowCounts: rowCounts,
+        isWinning: isWinning,
+        chooseAIMove: chooseAIMove,
+        commitMove: commitMove,
+        startRound: startRound,
+        setDifficulty: setDifficulty,
+        setMode: setMode
+      };
     }());
   </script>
 <script type="module">
