@@ -137,6 +137,7 @@
       <canvas id="board" width="1200" height="700" aria-label="Pong playing field"></canvas>
       <div class="pause-card" id="pauseCard">Paused</div>
     </div>
+    <div id="scoreMount"></div>
     <div class="toolbar">
       <div class="toolbar-group"><button class="tool" id="pauseBtn">Pause</button><button class="tool" id="restartBtn">Restart</button><button class="tool" id="menuBtn">Ball select</button></div>
       <div class="hint">Space pause · R restart · mouse stays on right half</div>
@@ -168,6 +169,7 @@
   var chosenBalls=1, balls=[], running=false, paused=false, winner='', last=0, audio=null;
   var mode='duel', aiSide='right', aiLevel='casual';
   var scores={left:0,right:0}, keys={}, mouseButtons={left:false,right:false};
+  var matchTimeMs=0, scoreEvents=[];
   var paddles={
     left:{x:105,y:H/2,px:105,py:H/2,w:24,h:142,a:0,pa:0,vx:0,vy:0,va:0},
     right:{x:1095,y:H/2,px:1095,py:H/2,w:24,h:142,a:0,pa:0,vx:0,vy:0,va:0,targetX:1095,targetY:H/2}
@@ -194,7 +196,7 @@
     Object.assign(paddles.left,{x:105,y:H/2,px:105,py:H/2,a:0,pa:0,vx:0,vy:0,va:0});
     Object.assign(paddles.right,{x:1095,y:H/2,px:1095,py:H/2,a:0,pa:0,vx:0,vy:0,va:0,targetX:1095,targetY:H/2});
   }
-  function resetMatch(){scores.left=0;scores.right=0;winner='';paused=false;pauseCard.textContent='Paused';pauseCard.classList.remove('show');pauseBtn.textContent='Pause';resetPaddles();balls=[];for(var i=0;i<chosenBalls;i++)balls.push(newBall(i));syncScore();tone(220,.07,'square',.02);}
+  function resetMatch(){scores.left=0;scores.right=0;winner='';matchTimeMs=0;scoreEvents=[];var sm=document.getElementById('scoreMount');if(sm)sm.innerHTML='';paused=false;pauseCard.textContent='Paused';pauseCard.classList.remove('show');pauseBtn.textContent='Pause';resetPaddles();balls=[];for(var i=0;i<chosenBalls;i++)balls.push(newBall(i));syncScore();tone(220,.07,'square',.02);}
   function sideName(side){if(mode!=='ai')return side==='left'?'Keyboard':'Mouse';return side===aiSide?'AI':'You';}
   function syncScore(){lScoreEl.textContent=scores.left;rScoreEl.textContent=scores.right;statusEl.textContent=winner?winner+' wins · press restart':'first to '+WIN+' · '+chosenBalls+' ball'+(chosenBalls===1?'':'s')+(mode==='ai'?' · vs AI':'');}
   function start(){setup.style.display='none';game.classList.add('active');game.classList.remove('ai-left','ai-right');if(mode==='ai'){game.classList.add(aiSide==='left'?'ai-left':'ai-right');game.setAttribute('aria-label','Pong match versus the AI');}else{game.setAttribute('aria-label','Local two-player pong match');}running=true;resetMatch();last=performance.now();requestAnimationFrame(loop);}
@@ -210,6 +212,7 @@
   pauseBtn.addEventListener('click',togglePause);
 
   addEventListener('keydown',function(e){
+    if(e.target&&(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA'))return;
     if(['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','Space','KeyR'].indexOf(e.code)>=0)e.preventDefault();
     if(e.code==='Space'&&!e.repeat&&running)togglePause(); else if(e.code==='KeyR'&&!e.repeat&&running)resetMatch(); else keys[e.code]=true;
   });
@@ -262,7 +265,14 @@
     var rvx=ball.vx-pvx,rvy=ball.vy-pvy,dot=rvx*nx+rvy*ny;
     if(dot<0){ball.vx-=2*dot*nx;ball.vy-=2*dot*ny;ball.vx+=pvx*.42;ball.vy+=pvy*.42;var edge=clamp(ly/hh,-1,1);ball.vy+=edge*105;var speed=Math.hypot(ball.vx,ball.vy);if(speed<380){ball.vx*=380/speed;ball.vy*=380/speed;}if(speed>900){ball.vx*=900/speed;ball.vy*=900/speed;}tone(side==='left'?310:380,.045,'square',.025);}
   }
-  function score(side,b,i){scores[side]++;tone(side==='left'?520:150,.18,'sawtooth',.035);if(scores[side]>=WIN){winner=sideName(side);paused=true;pauseCard.textContent=winner+' wins';pauseCard.classList.add('show');}else{var nb=newBall(i);nb.delay=.65;balls[i]=nb;}syncScore();}
+  function score(side,b,i){scores[side]++;tone(side==='left'?520:150,.18,'sawtooth',.035);
+    var playerSide=aiSide==='left'?'right':'left';
+    if(mode==='ai'&&side===playerSide)scoreEvents.push({t:Math.round(matchTimeMs),k:0});
+    if(scores[side]>=WIN){winner=sideName(side);paused=true;pauseCard.textContent=winner+' wins';pauseCard.classList.add('show');
+      if(mode==='ai'&&side===playerSide)scoreEvents.push({t:Math.round(matchTimeMs),k:1});
+      var pts=scoreEvents.reduce(function(n,e){return n+(e.k===1?5:1)},0),sm=document.getElementById('scoreMount');
+      if(mode==='ai'&&pts>0&&sm&&window.ArcadeScores)window.ArcadeScores.mountScorePanel(sm,{game:'pong',events:scoreEvents.slice(),scoreText:String(pts)});
+    }else{var nb=newBall(i);nb.delay=.65;balls[i]=nb;}syncScore();}
   var AI_LEVELS={casual:{speed:335,noise:85,react:330,rot:2.4},sharp:{speed:565,noise:16,react:540,rot:4.4}};
   function angNorm(a){while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a;}
   function updateAI(p,dt,isLeft){
@@ -309,6 +319,7 @@
     p.vx=(p.x-p.px)/Math.max(dt,.001);p.vy=(p.y-p.py)/Math.max(dt,.001);p.va=(p.a-p.pa)/Math.max(dt,.001);
   }
   function update(dt){
+    matchTimeMs+=dt*1000;
     if(mode==='ai'&&aiSide==='left')updateAI(paddles.left,dt,true);else updatePaddle(paddles.left,dt,true);
     if(mode==='ai'&&aiSide==='right')updateAI(paddles.right,dt,false);else updatePaddle(paddles.right,dt,false);
     balls.forEach(function(b,i){
@@ -333,6 +344,11 @@
   }
   function loop(t){if(!running)return;var dt=Math.min(.025,(t-last)/1000||0);last=t;if(!paused)update(dt);draw();requestAnimationFrame(loop);}
 })();
+</script>
+<script type="module">
+  import * as ArcadeScores from '../scores.js';
+  ArcadeScores.initScores();
+  window.ArcadeScores = ArcadeScores;
 </script>
 </body>
 </html>

@@ -2,7 +2,8 @@
 
 Public leaderboards for the browser games, arcade-style: three-letter
 initials, no accounts. Live in **Space Combat**, **Top-Down Racer**, **Reaper Tactics**
-(single player) and **Marine Splitting**;
+(single player), **Marine Splitting**, **Marine Tactics**, **Pong**
+(vs AI) and **Nim** (vs AI) — every game on the portfolio;
 the shared code is [`scores.js`](scores.js) at the repo root.
 
 ## Design: submit evidence, derive the score
@@ -41,6 +42,9 @@ that don't match, so tampered entries sit in the database but never render.
 | Top-Down Racer | checkpoint every 5 s survived (type 0) + final crash event (type 1) | last timestamp = survival seconds |
 | Reaper Tactics | one per zergling kill, single player only (type 0, 1 pt) | event count |
 | Marine Splitting | one per baneling shot/chain-killed (type 0, 1 pt; contact detonations don't score) + one per surviving marine on victory (type 1, 5 pts) | kills + 5 × survivors |
+| Marine Tactics | one per enemy marine killed (type 0, 1 pt) + one per surviving friendly marine on victory (type 1, 5 pts) | kills + 5 × survivors |
+| Pong | one per point scored vs the AI (type 0, 1 pt) + one on match win (type 1, 5 pts); vs-AI mode only, local duel posts nothing | points + 5 if match won |
+| Nim | one per win in the current streak vs the AI (type 0, 1 pt), timestamps from streak start; panel offered at streak ≥ 2 (on the win, and again when the streak ends) | streak length |
 
 Reaper Tactics and Marine Splitting have configurable force sizes, so
 their boards mix setups (a 1v4 clear and an 8v26 clear rank together).
@@ -81,7 +85,8 @@ service cloud.firestore {
              ['initials', 'game', 'events', 'types', 'chain', 'createdAt'])
         && request.resource.data.initials.matches('^[A-Z0-9]{3}$')
         && request.resource.data.game in ['space-combat', 'top-down-racer',
-             'reaper-tactics', 'marine-splitting']
+             'reaper-tactics', 'marine-splitting', 'marine-tactics',
+             'pong', 'nim']
         && request.resource.data.events is list
         && request.resource.data.types is list
         && request.resource.data.events.size() == request.resource.data.types.size()
@@ -121,6 +126,5 @@ verification covers that layer.
   must come from the real pages on this domain — the layer that stops
   scripts/curl from posting forged logs. Needs the Firebase project first;
   then `initializeAppCheck` in `scores.js` and enforcement in the console.
-- Remaining games (Pong, Nim, Marine Tactics) are win/loss vs AI and need
-  a different score notion before they can join the board. Reaper Tactics
-  two-player mode posts no scores (local versus).
+- Reaper Tactics two-player mode and Pong local duel post no scores
+  (local versus). Nim two-player mode likewise.

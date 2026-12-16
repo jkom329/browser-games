@@ -87,6 +87,7 @@
       <div class="brief-card">
         <h2 id="resultTitle">Field secured</h2>
         <p id="resultText">The opposing squad has been eliminated.</p>
+        <div id="scoreMount"></div>
         <button class="primary" id="restartBtn">Run it again</button>
       </div>
     </div>
@@ -111,6 +112,9 @@
   var world={w:1000,h:620}, units=[],bullets=[],particles=[],selected=new Set(), running=false,paused=false,ended=false,last=0,clock=0,dpr=1;
   var pointer={down:false,x:0,y:0,startX:0,startY:0,drag:false,shift:false};
   var commandMode=null,commandPing=null,lastFriendlyClick={id:null,time:0},groups={},SIGHT=260;
+  var scoreEvents=[];
+  // SC2 transports unload 1.4 units/sec (Liquipedia) = one marine every ~0.71s.
+  var UNLOAD_PERIOD=1/1.4;
   var covers=[],terrainName='The Divide';
   // Terrain: each layout lists cover on the left half / center only; mirrorRects
   // reflects it across the midline so neither side ever gets an advantage.
@@ -178,14 +182,14 @@
     return {id:team+i,team:team,type:'marine',x:x,y:y,vx:0,vy:0,r:13,hp:100,maxHp:100,speed:67,range:148,sight:SIGHT,reload:Math.random()*.8,target:null,move:null,queue:[],follow:null,boarding:null,loaded:false,stim:0,walk:0,dead:false,angle:team==='blue'?0:Math.PI,hold:false,flash:0,aiTimer:Math.random()*2,hit:0};
   }
   function makeTransport(team){
-    return {id:team+'T',team:team,type:'transport',x:team==='blue'?62:938,y:310,vx:0,vy:0,r:20,hp:150,maxHp:150,speed:74,range:0,sight:0,reload:0,target:null,move:null,queue:[],follow:null,boarding:null,loaded:false,stim:0,walk:0,dead:false,angle:team==='blue'?0:Math.PI,hold:false,flash:0,aiTimer:8+Math.random()*8,hit:0,flying:true,cargo:[],capacity:8,state:'idle'};
+    return {id:team+'T',team:team,type:'transport',x:team==='blue'?62:938,y:310,vx:0,vy:0,r:20,hp:150,maxHp:150,speed:74,range:0,sight:0,reload:0,target:null,move:null,queue:[],follow:null,boarding:null,loaded:false,stim:0,walk:0,dead:false,angle:team==='blue'?0:Math.PI,hold:false,flash:0,aiTimer:8+Math.random()*8,hit:0,flying:true,cargo:[],capacity:8,state:'idle',unloading:false,unloadTimer:0,unloadAt:null};
   }
   function reset(){
     pickTerrain();
-    units=[];bullets=[];particles=[];selected.clear();clock=0;ended=false;paused=false;running=true;commandMode=null;commandPing=null;last=performance.now();
+    units=[];bullets=[];particles=[];selected.clear();clock=0;scoreEvents=[];ended=false;paused=false;running=true;commandMode=null;commandPing=null;last=performance.now();
     for(var i=0;i<10;i++){units.push(makeUnit('blue',i));units.push(makeUnit('red',i));}
     units.push(makeTransport('blue'));units.push(makeTransport('red'));
-    result.classList.add('hidden');updateHUD();draw();
+    result.classList.add('hidden');var sm=document.getElementById('scoreMount');if(sm)sm.innerHTML='';updateHUD();draw();
   }
 
   function living(team){return units.filter(function(u){return !u.dead&&u.team===team});}
@@ -294,6 +298,7 @@
   function update(dt){
     clock+=dt;if(commandPing){commandPing.life-=dt;if(commandPing.life<=0)commandPing=null}
     for(var i=0;i<units.length;i++){var u=units[i];if(u.dead)continue;u.reload-=dt;u.flash=Math.max(0,u.flash-dt);u.hit=Math.max(0,u.hit-dt);u.stim=Math.max(0,(u.stim||0)-dt);if(u.team==='red'){if(u.type==='transport')updateTransportAI(u,dt);else updateAI(u,dt)}else updatePlayer(u,dt)}
+    units.forEach(function(u){if(u.type==='transport')updateUnload(u,dt)});
     separate();
     for(i=bullets.length-1;i>=0;i--){var b=bullets[i];b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;var remove=b.life<=0||b.x<0||b.x>world.w||b.y<0||b.y>world.h;
       for(var c=0;c<covers.length&&!remove&&!b.air;c++){var cv=covers[c];if(b.x>cv.x&&b.x<cv.x+cv.w&&b.y>cv.y&&b.y<cv.y+cv.h){spark(b.x,b.y,'cover');remove=true}}
@@ -304,8 +309,11 @@
     updateHUD();checkEnd();
   }
   function spark(x,y,team){for(var i=0;i<7;i++){var a=Math.random()*Math.PI*2,s=35+Math.random()*95;particles.push({x:x,y:y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:.25+Math.random()*.35,team:team})}}
-  function kill(u){u.dead=true;selected.delete(u.id);spark(u.x,u.y,u.team);for(var i=0;i<8;i++)particles.push({x:u.x,y:u.y,vx:(Math.random()-.5)*120,vy:(Math.random()-.5)*120,life:.5+Math.random()*.5,team:u.team});tone('sawtooth',90,.28,.05,-45);if(u.cargo&&u.cargo.length){u.cargo.forEach(function(c){c.dead=true;c.loaded=false;c.boarding=null;spark(c.x,c.y,c.team)});u.cargo=[]}}
-  function checkEnd(){if(ended)return;var b=livingMarines('blue').length,r=livingMarines('red').length;if(!b||!r){ended=true;running=false;document.getElementById('resultTitle').textContent=b?'Field secured':'Squad lost';document.getElementById('resultText').textContent=b?('You cleared the field with '+b+' marine'+(b===1?'':'s')+' still standing.'):'The hostile force broke through. Reposition sooner and focus your fire.';result.classList.remove('hidden');statusEl.textContent=b?'Victory':'Defeat'}}
+  function kill(u){u.dead=true;if(u.team==='red'&&u.type==='marine')scoreEvents.push({t:Math.round(clock*1000),k:0});selected.delete(u.id);spark(u.x,u.y,u.team);for(var i=0;i<8;i++)particles.push({x:u.x,y:u.y,vx:(Math.random()-.5)*120,vy:(Math.random()-.5)*120,life:.5+Math.random()*.5,team:u.team});tone('sawtooth',90,.28,.05,-45);if(u.cargo&&u.cargo.length){u.cargo.forEach(function(c){c.dead=true;c.loaded=false;c.boarding=null;spark(c.x,c.y,c.team)});u.cargo=[]}}
+  function checkEnd(){if(ended)return;var b=livingMarines('blue').length,r=livingMarines('red').length;if(!b||!r){ended=true;running=false;document.getElementById('resultTitle').textContent=b?'Field secured':'Squad lost';document.getElementById('resultText').textContent=b?('You cleared the field with '+b+' marine'+(b===1?'':'s')+' still standing.'):'The hostile force broke through. Reposition sooner and focus your fire.';if(b)for(var si=0;si<b;si++)scoreEvents.push({t:Math.round(clock*1000),k:1});
+      result.classList.remove('hidden');statusEl.textContent=b?'Victory':'Defeat';
+      var pts=scoreEvents.reduce(function(n,e){return n+(e.k===1?5:1)},0),sm2=document.getElementById('scoreMount');
+      if(sm2&&pts>0&&window.ArcadeScores)window.ArcadeScores.mountScorePanel(sm2,{game:'marine-tactics',events:scoreEvents.slice(),scoreText:String(pts)});}}
 
   function updateHUD(){
     var bc=livingMarines('blue').length,rc=livingMarines('red').length;blueCount.textContent=bc;redCount.textContent=rc;
@@ -333,15 +341,30 @@
     moveUnit(u,t.x,t.y,dt);
     return true;
   }
-  function unloadTransport(t,x,y){
-    var spots=[[0,0],[30,0],[-30,0],[0,30],[0,-30],[30,30],[-30,-30],[30,-30]];
-    t.cargo.forEach(function(c,i){
-      var s=spots[i%spots.length];
-      c.x=Math.max(18,Math.min(world.w-18,x+s[0]));c.y=Math.max(18,Math.min(world.h-18,y+s[1]));
-      c.loaded=false;c.boarding=null;c.move=null;c.target=null;c.follow=null;c.queue=[];c.hold=false;c.vx=c.vy=0;
-      spark(c.x,c.y,c.team);
-    });
-    t.cargo=[];
+  // SC2 drop: marines exit one at a time, 1.4/sec, at the transport's
+  // current position. Ordering a move mid-drop keeps the drop going along
+  // the flight path (moving drop); Stop cancels the rest of the drop.
+  function orderUnload(t,x,y){
+    if(!t.cargo.length)return;
+    t.unloadAt={x:x,y:y};t.unloading=false;t.unloadTimer=0;
+    t.move={x:x,y:y,attack:false};t.follow=null;
+  }
+  function dropOne(t){
+    var c=t.cargo.shift();if(!c)return;
+    var a=Math.random()*Math.PI*2;
+    c.x=Math.max(18,Math.min(world.w-18,t.x+Math.cos(a)*16));
+    c.y=Math.max(18,Math.min(world.h-18,t.y+Math.sin(a)*16));
+    c.loaded=false;c.boarding=null;c.move=null;c.target=null;c.follow=null;c.queue=[];c.hold=false;c.vx=c.vy=0;
+    spark(c.x,c.y,c.team);orderSound();
+  }
+  function updateUnload(t,dt){
+    if(t.dead||!t.cargo.length){t.unloading=false;t.unloadAt=null;return}
+    if(!t.unloading){
+      if(t.unloadAt&&Math.hypot(t.x-t.unloadAt.x,t.y-t.unloadAt.y)<34){t.unloading=true;t.unloadTimer=0;t.move=null}
+      else return;
+    }
+    t.unloadTimer-=dt;
+    if(t.unloadTimer<=0){dropOne(t);t.unloadTimer=UNLOAD_PERIOD;if(!t.cargo.length){t.unloading=false;t.unloadAt=null}}
   }
   function dropPoint(){
     for(var i=0;i<10;i++){
@@ -360,7 +383,9 @@
         else{u.state='idle';u.aiTimer=14+Math.random()*10}
       }
     }else if(u.state==='flying'){
-      if(!u.move){unloadTransport(u,u.x,u.y);u.move={x:930,y:310,attack:false};u.state='returning'}
+      if(!u.move){orderUnload(u,u.x,u.y);u.state='unloading'}
+    }else if(u.state==='unloading'){
+      if(!u.cargo.length&&!u.unloading){u.move={x:930,y:310,attack:false};u.state='returning'}
     }else if(u.state==='returning'){
       if(!u.move){u.state='idle';u.aiTimer=16+Math.random()*12}
     }else if(u.aiTimer<=0&&!u.cargo.length){
@@ -373,7 +398,7 @@
     if(u.move&&moveUnit(u,u.move.x,u.move.y,dt))u.move=null;
   }
   function selectType(type){selected.clear();living('blue').forEach(function(u){if(u.type===type)selected.add(u.id)});updateHUD()}
-  function stop(){selectedUnits().forEach(function(u){u.move=null;u.target=null;u.follow=null;u.boarding=null;u.queue=[];u.hold=false});orderSound()}
+  function stop(){selectedUnits().forEach(function(u){u.move=null;u.target=null;u.follow=null;u.boarding=null;u.queue=[];u.hold=false;if(u.type==='transport'){u.unloading=false;u.unloadAt=null}});orderSound()}
   function stimSelected(){
     var did=false;
     selectedUnits().forEach(function(u){if(u.type==='marine'&&u.hp>10){u.hp-=10;u.stim=11;did=true}});
@@ -408,7 +433,7 @@
   canvas.addEventListener('pointerup',function(e){if(!pointer.down)return;var p=pos(e);pointer.down=false;
     if(pointer.drag){var x1=Math.min(pointer.startX,p.x),x2=Math.max(pointer.startX,p.x),y1=Math.min(pointer.startY,p.y),y2=Math.max(pointer.startY,p.y);if(!pointer.shift)selected.clear();units.forEach(function(u){if(!u.dead&&!u.loaded&&u.team==='blue'&&u.x>=x1&&u.x<=x2&&u.y>=y1&&u.y<=y2)selected.add(u.id)});commandMode=null;orderSound();updateHUD();return}
     var hit=unitAt(p),now=performance.now();
-    if(commandMode==='unload'){selectedUnits().forEach(function(t){if(t.type==='transport')unloadTransport(t,p.x,p.y)});commandPing={x:p.x,y:p.y,kind:'unload',life:.5};commandMode=null;orderSound();updateHUD();return}
+    if(commandMode==='unload'){selectedUnits().forEach(function(t){if(t.type==='transport')orderUnload(t,p.x,p.y)});commandPing={x:p.x,y:p.y,kind:'unload',life:.5};commandMode=null;orderSound();updateHUD();return}
     if(commandMode==='attack'){if(hit&&hit.team==='red')issueAttack(hit,e.shiftKey);else issueMove(p.x,p.y,true,e.shiftKey);updateHUD();return}
     if(hit&&hit.team==='blue'){
       if(lastFriendlyClick.id===hit.id&&now-lastFriendlyClick.time<360&&!e.shiftKey){selectType(hit.type)}else{if(!e.shiftKey)selected.clear();if(e.shiftKey&&selected.has(hit.id))selected.delete(hit.id);else selected.add(hit.id)}
@@ -427,7 +452,7 @@
   document.getElementById('restartBtn').addEventListener('click',function(){initAudio();reset()});
   function togglePause(){if(!running||ended)return;paused=!paused;updateHUD()}
   window.addEventListener('keydown',function(e){
-    if(e.target.tagName==='BUTTON')return;var key=e.key.toLowerCase();
+    if(e.target.tagName==='BUTTON'||e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA')return;var key=e.key.toLowerCase();
     if(key==='a'&&(e.ctrlKey||e.metaKey)){e.preventDefault();selectAll();commandMode=null;orderSound();updateHUD();return}
     if((e.ctrlKey||e.metaKey)&&['1','2','3'].indexOf(key)>=0){e.preventDefault();groups[key]=selectedUnits().map(function(u){return u.id});orderSound();updateHUD();return}
     if(['1','2','3'].indexOf(key)>=0&&groups[key]&&groups[key].length){selected.clear();groups[key].forEach(function(id){var u=units.find(function(v){return v.id===id});if(u&&!u.dead&&!u.loaded)selected.add(id)});commandMode=null;orderSound();updateHUD();return}
@@ -504,6 +529,11 @@
   function loop(t){var dt=Math.min(.033,(t-last)/1000||0);last=t;if(running&&!paused&&!ended)update(dt);draw();requestAnimationFrame(loop)}
   resize();reset();requestAnimationFrame(loop);
 })();
+</script>
+<script type="module">
+  import * as ArcadeScores from '../scores.js';
+  ArcadeScores.initScores();
+  window.ArcadeScores = ArcadeScores;
 </script>
 </body>
 </html>

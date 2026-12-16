@@ -49,6 +49,9 @@ export const POINT_VALUES = {
   'space-combat': { 0: 1, 1: 1, 2: 1 }, // 0 scout, 1 hunter, 2 drifter drone
   'reaper-tactics': { 0: 1 }, // 0 zergling kill (single player)
   'marine-splitting': { 0: 1, 1: 5 }, // 0 baneling kill, 1 surviving marine (victory)
+  'marine-tactics': { 0: 1, 1: 5 }, // 0 enemy marine kill, 1 surviving marine (victory)
+  'pong': { 0: 1, 1: 5 }, // 0 point vs AI, 1 match win (vs AI only)
+  'nim': { 0: 1 }, // 0 win in current streak vs AI (posted at streak >= 2)
 };
 
 export function deriveScore(game, events, types) {

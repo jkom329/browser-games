@@ -379,6 +379,7 @@
           <p class="result-kicker" id="resultKicker">Round complete</p>
           <h2 id="resultTitle">You win.</h2>
           <p id="resultCopy">The computer was left holding the last stick.</p>
+          <div id="scoreMount"></div>
           <button class="play-again" id="playAgain" type="button">PLAY AGAIN</button>
         </div>
       </div>
@@ -423,6 +424,7 @@
       var gameOver = false;
       var aiThinking = false;
       var score = { left: 0, right: 0 };
+      var streak = 0, streakStart = 0, streakEvents = [];
       var drag = null;
       var aiTimer = null;
       var memo = Object.create(null);
@@ -488,6 +490,7 @@
         drag = null;
         panel.classList.remove("thinking");
         resultEl.classList.remove("show");
+        var sm0 = document.getElementById("scoreMount"); if (sm0) sm0.innerHTML = "";
         buildBoard();
         updateUI();
       }
@@ -496,6 +499,7 @@
         if (mode === nextMode) return;
         mode = nextMode;
         score = { left: 0, right: 0 };
+        streak = 0; streakEvents = [];
         aiButton.setAttribute("aria-pressed", mode === "ai" ? "true" : "false");
         duoButton.setAttribute("aria-pressed", mode === "duo" ? "true" : "false");
         startRound();
@@ -595,7 +599,24 @@
             : playerName(winner) + " left the last stick for " + playerName(loser) + ".";
         }
         resultEl.classList.add("show");
-        document.getElementById("playAgain").focus();
+        var showPanel = false;
+        if (mode === "ai") {
+          if (winner === 0) {
+            if (streak === 0) { streakStart = performance.now(); streakEvents = []; }
+            streak += 1;
+            streakEvents.push({ t: Math.round(performance.now() - streakStart), k: 0 });
+            if (streak >= 2) showPanel = true;
+          } else {
+            if (streak >= 2) showPanel = true;
+            streak = 0;
+          }
+          var sm = document.getElementById("scoreMount");
+          if (showPanel && sm && window.ArcadeScores) {
+            window.ArcadeScores.mountScorePanel(sm, { game: "nim", events: streakEvents.slice(), scoreText: String(streakEvents.length) + " win streak" });
+            if (winner !== 0) streakEvents = [];
+          }
+        }
+        if (!showPanel) document.getElementById("playAgain").focus();
       }
 
       function stateKey(counts) { return counts.join(","); }
@@ -724,5 +745,10 @@
       startRound();
     }());
   </script>
+<script type="module">
+  import * as ArcadeScores from '../scores.js';
+  ArcadeScores.initScores();
+  window.ArcadeScores = ArcadeScores;
+</script>
 </body>
 </html>
