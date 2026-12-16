@@ -35,7 +35,7 @@
     #status{font-family:"Barlow Condensed",sans-serif;font-weight:600;font-size:18px;line-height:1.05;text-transform:uppercase}
     .field-wrap{position:relative;background:var(--field);border:1px solid var(--line);box-shadow:0 14px 34px var(--shadow);overflow:hidden;min-height:390px}
     canvas{display:block;width:100%;height:min(68dvh,690px);min-height:390px;touch-action:none;cursor:crosshair;background:var(--field)}
-    .briefing,.result{position:absolute;inset:0;display:grid;place-items:center;padding:18px;background:rgba(7,12,9,.72);z-index:5}
+    .briefing,.result{position:absolute;inset:0;display:grid;place-items:center;padding:18px;background:rgba(7,12,9,.72);z-index:5;overflow-y:auto}
     .brief-card{width:min(580px,100%);background:var(--panel);border:1px solid var(--line);box-shadow:0 22px 70px rgba(0,0,0,.45);padding:clamp(22px,5vw,42px)}
     .brief-card h1,.brief-card h2{font-family:"Barlow Condensed",sans-serif;font-size:clamp(38px,8vw,72px);line-height:.82;margin:0 0 18px;text-transform:uppercase;letter-spacing:-.02em}
     .brief-card h2{font-size:clamp(34px,7vw,58px)}
@@ -46,6 +46,19 @@
     .order span{font-size:11px;color:var(--muted);line-height:1.35}
     .primary{width:100%;border:0;background:var(--acid);color:#11180d;padding:14px 18px;font-weight:600;cursor:pointer;text-transform:uppercase;letter-spacing:.08em}
     .primary:hover{filter:brightness(.95)}
+    .force-setup{border:1px solid var(--line);background:var(--panel);padding:12px 14px;margin:0 0 10px}
+    .force-setup .matchup{font-family:"Barlow Condensed",sans-serif;font-size:24px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;text-align:center;margin:0 0 10px}
+    .force-setup .matchup .vs{color:var(--muted);font-size:16px;margin:0 6px}
+    .force-setup .matchup .b{color:var(--blue)} .force-setup .matchup .r{color:var(--red)}
+    .count-row{display:grid;grid-template-columns:118px 30px 1fr 30px 34px;align-items:center;gap:8px;margin-top:8px}
+    .count-row label{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);line-height:1.3}
+    .count-row label b{display:block;font-family:"Barlow Condensed",sans-serif;font-size:16px;letter-spacing:.03em;color:var(--ink)}
+    .count-row .step{width:30px;height:30px;border:1px solid var(--line);background:transparent;cursor:pointer;font-size:16px;line-height:1;padding:0}
+    .count-row .step:hover{border-color:var(--ink)}
+    .count-row .step:disabled{opacity:.35;cursor:default}
+    .count-row output{font-family:"Barlow Condensed",sans-serif;font-size:26px;font-weight:700;text-align:center;line-height:1}
+    .count-row input[type=range]{width:100%;accent-color:var(--blue);margin:0}
+    .count-row.lings input[type=range]{accent-color:var(--red)}
     .mode-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
     .mode-btn{border:1px solid var(--line);background:var(--panel);padding:14px 12px;cursor:pointer;text-align:left}
     .mode-btn:hover{border-color:var(--ink)}
@@ -75,6 +88,9 @@
       .controls{grid-template-columns:1fr}.readout{min-width:0;justify-content:center}.mouse-guide{justify-content:center;gap:11px;padding:8px;font-size:9px}.mouse-guide span{white-space:normal}
       .briefing,.result{padding:10px}.brief-card{padding:15px}.brief-card h1{font-size:36px;margin-bottom:9px}.brief-card h2{font-size:38px;margin-bottom:10px}.brief-card p{font-size:10px;line-height:1.35;margin-bottom:10px}.orders{grid-template-columns:1fr 1fr;margin:10px 0}.order{min-height:0;padding:8px}.order b{font-size:14px;margin-bottom:2px}.order span{font-size:8.5px;line-height:1.2}.primary{padding:11px}
       .hint{display:none}
+      .force-setup{padding:9px 10px}.force-setup .matchup{font-size:19px;margin-bottom:4px}
+      .count-row{grid-template-columns:84px 26px 1fr 26px 28px;gap:6px;margin-top:6px}
+      .count-row .step{width:26px;height:26px}.count-row output{font-size:21px}.count-row label b{font-size:13px}
     }
     @media(max-width:390px){.field-wrap{min-height:390px}canvas{min-height:390px}.mouse-guide{display:grid;grid-template-columns:1fr 1fr;text-align:center}}
     @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
@@ -83,9 +99,9 @@
 <body>
 <main>
   <section class="command-bar" aria-label="Battle status">
-    <div class="force"><span class="count" id="blueCount">8</span><span><small id="blueLabel">Vanguard</small><strong id="blueName">Your reapers</strong></span></div>
+    <div class="force"><span class="count" id="blueCount">1</span><span><small id="blueLabel">Vanguard</small><strong id="blueName">Your reapers</strong></span></div>
     <div class="round"><small id="fieldLabel">Field status</small><span id="status">Awaiting orders</span></div>
-    <div class="force enemy"><span><small id="redLabel">Hostile force</small><strong id="redName">Zerglings</strong></span><span class="count" id="redCount">26</span></div>
+    <div class="force enemy"><span><small id="redLabel">Hostile force</small><strong id="redName">Zerglings</strong></span><span class="count" id="redCount">4</span></div>
   </section>
 
   <section class="field-wrap" id="fieldWrap">
@@ -100,9 +116,26 @@
           <div class="order"><b>Cliffs</b><span>Reapers jump straight up and down. Zerglings can only climb the ramps — and can't bite you from below.</span></div>
           <div class="order"><b>Player 2 (keyboard)</b><span>Arrow keys move the red cursor · Enter selects all · . move / focus · , attack-move · L grenade · / stop</span></div>
         </div>
+        <div class="force-setup" aria-label="Force size">
+          <p class="matchup" id="matchup"><span class="b">1 reaper</span><span class="vs">vs</span><span class="r">4 zerglings</span></p>
+          <div class="count-row">
+            <label for="reaperRange"><b>Reapers</b>both modes</label>
+            <button class="step" id="reaperMinus" aria-label="Fewer reapers">−</button>
+            <input type="range" id="reaperRange" min="1" max="8" step="1" value="1" aria-label="Number of reapers" />
+            <button class="step" id="reaperPlus" aria-label="More reapers">+</button>
+            <output id="reaperOut" for="reaperRange">1</output>
+          </div>
+          <div class="count-row lings">
+            <label for="lingRange"><b>Zerglings</b>single player</label>
+            <button class="step" id="lingMinus" aria-label="Fewer zerglings">−</button>
+            <input type="range" id="lingRange" min="1" max="26" step="1" value="4" aria-label="Number of zerglings" />
+            <button class="step" id="lingPlus" aria-label="More zerglings">+</button>
+            <output id="lingOut" for="lingRange">4</output>
+          </div>
+        </div>
         <div class="mode-row">
-          <button class="mode-btn solo" id="soloBtn"><b>Single player</b><span>8 reapers vs 26 zerglings (no speed upgrade). Kiting wins; standing still doesn't.</span></button>
-          <button class="mode-btn duo" id="duoBtn"><b>Two player</b><span>Reaper vs reaper, 8 a side, same screen. Mouse vs keyboard.</span></button>
+          <button class="mode-btn solo" id="soloBtn"><b>Single player</b><span id="soloDesc">1 reaper vs 4 zerglings (no speed upgrade). Kiting wins; standing still doesn't.</span></button>
+          <button class="mode-btn duo" id="duoBtn"><b>Two player</b><span id="duoDesc">Reaper vs reaper, 1 a side, same screen. Mouse vs keyboard.</span></button>
         </div>
       </div>
     </div>
@@ -137,6 +170,34 @@
   var pointer={down:false,x:0,y:0,startX:0,startY:0,drag:false,shift:false};
   var commandMode=null,commandPing=null,lastFriendlyClick={id:null,time:0},groups={},SIGHT=260;
   var p2={x:820,y:310,keys:{}};
+  // Force sizes, chosen on the briefing screen. Defaults mirror an initial
+  // SC2 engagement (1 reaper vs 4 lings); maximums are the original build's
+  // 8 reapers / 26 zerglings. Reaper count applies to both modes (equal
+  // sides in two player); zergling count is single-player only.
+  var REAPER_MIN=1,REAPER_MAX=8,LING_MIN=1,LING_MAX=26;
+  var counts={reapers:1,lings:4};
+  function clampCount(v,min,max,fallback){v=Math.round(Number(v));if(!isFinite(v))return fallback;return Math.max(min,Math.min(max,v))}
+  try{
+    var savedCounts=JSON.parse(window.localStorage.getItem('reaper-tactics-counts')||'null');
+    if(savedCounts){counts.reapers=clampCount(savedCounts.reapers,REAPER_MIN,REAPER_MAX,1);counts.lings=clampCount(savedCounts.lings,LING_MIN,LING_MAX,4)}
+  }catch(e){}
+  function saveCounts(){try{window.localStorage.setItem('reaper-tactics-counts',JSON.stringify(counts))}catch(e){}}
+  function syncSetupUI(){
+    var r=counts.reapers,l=counts.lings;
+    document.getElementById('reaperRange').value=r;
+    document.getElementById('lingRange').value=l;
+    document.getElementById('reaperOut').textContent=r;
+    document.getElementById('lingOut').textContent=l;
+    document.getElementById('reaperMinus').disabled=r<=REAPER_MIN;
+    document.getElementById('reaperPlus').disabled=r>=REAPER_MAX;
+    document.getElementById('lingMinus').disabled=l<=LING_MIN;
+    document.getElementById('lingPlus').disabled=l>=LING_MAX;
+    document.getElementById('matchup').innerHTML='<span class="b">'+r+' reaper'+(r===1?'':'s')+'</span><span class="vs">vs</span><span class="r">'+l+' zergling'+(l===1?'':'s')+'</span>';
+    document.getElementById('soloDesc').textContent=r+' reaper'+(r===1?'':'s')+' vs '+l+' zergling'+(l===1?'':'s')+' (no speed upgrade). Kiting wins; standing still doesn\'t.';
+    document.getElementById('duoDesc').textContent='Reaper vs reaper, '+r+' a side, same screen. Mouse vs keyboard.';
+    if(!running){blueCount.textContent=r;redCount.textContent=l}
+  }
+  function setCounts(r,l){counts.reapers=clampCount(r,REAPER_MIN,REAPER_MAX,counts.reapers);counts.lings=clampCount(l,LING_MIN,LING_MAX,counts.lings);saveCounts();syncSetupUI()}
   // SC2 stats at Marine Tactics scale: marine speed 3.15 -> 67 u/s (~21.3 u per
   // speed point), range 5 -> 148. Reaper: 60 HP, speed 3.75, range 5,
   // 4 (+4 vs Light) x2 per 1.1s volley. Zergling (no speed): 35 HP,
@@ -211,15 +272,20 @@
   }
   window.addEventListener('resize',resize);
 
-  function makeReaper(team,i){
-    var cols=2,row=Math.floor(i/cols),col=i%cols;
-    var x=team==='blue'?120+col*52:880-col*52;
-    var y=150+row*105+(col?22:-12);
+  function makeReaper(team,i,count){
+    // two-column formation centered vertically; a lone reaper sits mid-field
+    var cols=count>1?2:1,rows=Math.ceil(count/cols),row=Math.floor(i/cols),col=i%cols;
+    var cx=team==='blue'?146:854;
+    var x=cx+(col-(cols-1)/2)*52*(team==='blue'?1:-1);
+    var y=world.h/2+(row-(rows-1)/2)*105+(cols>1?(col?22:-12):0);
     return {id:team+'R'+i,team:team,type:'reaper',light:true,x:x,y:y,vx:0,vy:0,kx:0,ky:0,r:REAPER.r,hp:REAPER.hp,maxHp:REAPER.hp,speed:REAPER.speed,range:REAPER.range,sight:SIGHT,reload:Math.random()*.6,grenadeCd:0,target:null,move:null,queue:[],follow:null,walk:0,dead:false,angle:team==='blue'?0:Math.PI,hold:false,flash:0,hit:0,lastHurt:-99,elev:0,jumpT:0,aiTimer:Math.random()};
   }
-  function makeLing(i){
-    var cols=4,row=Math.floor(i/cols),col=i%cols;
-    var x=760+col*46+(row%2)*18, y=70+row*72;
+  function makeLing(i,count){
+    // up to four columns on the east side, centered vertically at any count;
+    // x stays >= ~740 so spawns never land on a cliff in any layout
+    var cols=Math.min(4,count),rows=Math.ceil(count/cols),row=Math.floor(i/cols),col=i%cols;
+    var x=829+(col-(cols-1)/2)*46+(row%2)*9;
+    var y=world.h/2+(row-(rows-1)/2)*72;
     return {id:'redL'+i,team:'red',type:'ling',light:true,x:x,y:y,vx:0,vy:0,kx:0,ky:0,r:LING.r,hp:LING.hp,maxHp:LING.hp,speed:LING.speed*(0.94+Math.random()*0.12),range:0,sight:SIGHT,reload:Math.random()*.4,grenadeCd:0,target:null,move:null,queue:[],follow:null,walk:Math.random()*6,dead:false,angle:Math.PI,hold:false,flash:0,hit:0,lastHurt:-99,elev:0,jumpT:0,aiTimer:Math.random()*.5,orbit:(i%8)/8*Math.PI*2};
   }
   function reset(newMode){
@@ -228,9 +294,9 @@
     units=[];bullets=[];particles=[];grenades=[];pendingShots=[];
     selected.clear();selected2.clear();clock=0;ended=false;paused=false;running=true;commandMode=null;commandPing=null;last=performance.now();
     p2.x=820;p2.y=310;p2.keys={};
-    for(var i=0;i<8;i++)units.push(makeReaper('blue',i));
-    if(mode==='duo'){for(i=0;i<8;i++)units.push(makeReaper('red',i));}
-    else{for(i=0;i<26;i++)units.push(makeLing(i));}
+    for(var i=0;i<counts.reapers;i++)units.push(makeReaper('blue',i,counts.reapers));
+    if(mode==='duo'){for(i=0;i<counts.reapers;i++)units.push(makeReaper('red',i,counts.reapers));}
+    else{for(i=0;i<counts.lings;i++)units.push(makeLing(i,counts.lings));}
     document.getElementById('blueName').textContent=mode==='duo'?'Player 1 reapers':'Your reapers';
     document.getElementById('redName').textContent=mode==='duo'?'Player 2 reapers':'Zerglings';
     document.getElementById('redLabel').textContent=mode==='duo'?'Keyboard':'Hostile force';
@@ -564,12 +630,19 @@
     issueMove('blue',p.x,p.y,false,e.shiftKey);updateHUD();
   });
 
+  document.getElementById('reaperRange').addEventListener('input',function(e){setCounts(e.target.value,counts.lings)});
+  document.getElementById('lingRange').addEventListener('input',function(e){setCounts(counts.reapers,e.target.value)});
+  document.getElementById('reaperMinus').addEventListener('click',function(){setCounts(counts.reapers-1,counts.lings)});
+  document.getElementById('reaperPlus').addEventListener('click',function(){setCounts(counts.reapers+1,counts.lings)});
+  document.getElementById('lingMinus').addEventListener('click',function(){setCounts(counts.reapers,counts.lings-1)});
+  document.getElementById('lingPlus').addEventListener('click',function(){setCounts(counts.reapers,counts.lings+1)});
   document.getElementById('soloBtn').addEventListener('click',function(){initAudio();reset('solo')});
   document.getElementById('duoBtn').addEventListener('click',function(){initAudio();reset('duo')});
   document.getElementById('restartBtn').addEventListener('click',function(){initAudio();reset()});
-  document.getElementById('modeBtn').addEventListener('click',function(){result.classList.add('hidden');briefing.classList.remove('hidden');running=false;statusEl.textContent='Awaiting orders'});
+  document.getElementById('modeBtn').addEventListener('click',function(){result.classList.add('hidden');briefing.classList.remove('hidden');running=false;statusEl.textContent='Awaiting orders';syncSetupUI()});
   function togglePause(){if(!running||ended)return;paused=!paused;updateHUD()}
   window.addEventListener('keydown',function(e){
+    if(e.target.tagName==='INPUT')return; // briefing sliders keep their arrow keys
     if(e.target.tagName==='BUTTON'&&e.key!=='Enter')return;
     var key=e.key.toLowerCase();
     if(['arrowleft','arrowright','arrowup','arrowdown'].indexOf(key)>=0){
@@ -753,9 +826,9 @@
     if(paused){ctx.fillStyle='rgba(7,12,9,.55)';ctx.fillRect(0,0,world.w,world.h);ctx.fillStyle='#fff';ctx.textAlign='center';ctx.font='700 54px Barlow Condensed';ctx.fillText('PAUSED',world.w/2,world.h/2)}
   }
   function loop(t){var dt=Math.min(.033,(t-last)/1000||0);last=t;if(running&&!paused&&!ended)update(dt);draw();requestAnimationFrame(loop)}
-  pickTerrain();resize();draw();requestAnimationFrame(loop);
+  pickTerrain();resize();syncSetupUI();draw();requestAnimationFrame(loop);
   // small hook for automated testing
-  window.ReaperTactics={reset:reset,units:function(){return units},state:function(){return{mode:mode,running:running,ended:ended,clock:clock}},elevAt:elevAt,throwGrenade:throwGrenade,selectAll:selectAll,issueMove:issueMove,issueGrenades:issueGrenades,update:update,lingPathHop:lingPathHop,terrain:function(){return{cliffs:cliffs,ramps:ramps,name:terrainName}}};
+  window.ReaperTactics={reset:reset,counts:function(){return{reapers:counts.reapers,lings:counts.lings}},setCounts:setCounts,units:function(){return units},state:function(){return{mode:mode,running:running,ended:ended,clock:clock}},elevAt:elevAt,throwGrenade:throwGrenade,selectAll:selectAll,issueMove:issueMove,issueGrenades:issueGrenades,update:update,lingPathHop:lingPathHop,terrain:function(){return{cliffs:cliffs,ramps:ramps,name:terrainName}}};
 })();
 </script>
 </body>
