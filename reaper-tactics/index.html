@@ -132,7 +132,7 @@
         <p>Jetpack troopers, dual pistols, KD8 charges — and cliffs only you can jump. Kite the swarm, knock it back, hop the high ground, and let Combat Drugs patch you up between fights.</p>
         <div class="orders">
           <div class="order"><b>Mouse (Player 1)</b><span>Left-click / drag to select · right-click to move · A + click attack-move · right-click an enemy to focus fire</span></div>
-          <div class="order"><b>G — KD8 charge</b><span>Then click a spot: detonates after 1.5s, small damage, big knockback. S stop · H hold · P pause</span></div>
+          <div class="order"><b>G — KD8 charge</b><span>Then click a spot: detonates after ~1s, small damage, big knockback. S stop · H hold · P pause</span></div>
           <div class="order"><b>Cliffs</b><span>Reapers jump straight up and down. Zerglings can only climb the ramps — and can't bite you from below.</span></div>
           <div class="order"><b>Player 2 (keyboard)</b><span>Arrow keys move the red cursor · Enter selects all · . move / focus · , attack-move · L grenade · / stop</span></div>
         </div>
@@ -163,6 +163,7 @@
       <div class="brief-card">
         <h2 id="resultTitle">Field secured</h2>
         <p id="resultText">The swarm has been eliminated.</p>
+        <div id="scoreMount"></div>
         <button class="primary" id="restartBtn">Run it again</button>
         <button class="secondary" id="modeBtn">Change mode</button>
       </div>
@@ -177,7 +178,7 @@
       <span><b>A</b> + click: attack-move · <b>G</b> KD8 · <b>S</b> stop · <b>H</b> hold · <b>P</b> pause</span>
     </div>
   </section>
-  <div class="hint" id="hint">Right-click an enemy to focus fire · right-click a friendly reaper to follow · Shift-click adds to selection · Shift + right-click queues orders · double-click selects all reapers · Ctrl + 1–3 control groups · Esc clears selection · wounded reapers regenerate after 5s out of combat</div>
+  <div class="hint" id="hint">Right-click an enemy to focus fire · right-click a friendly reaper to follow · Shift-click adds to selection · Shift + right-click queues orders · double-click selects all reapers · Ctrl + 1–3 control groups · Esc clears selection · wounded reapers regenerate after ~3.6s out of combat</div>
 </main>
 <script>
 (function(){
@@ -188,7 +189,7 @@
   var world={w:1000,h:620}, units=[],bullets=[],particles=[],grenades=[],pendingShots=[];
   var selected=new Set(),selected2=new Set(),running=false,paused=false,ended=false,last=0,clock=0,dpr=1,mode=null;
   var pointer={down:false,x:0,y:0,startX:0,startY:0,drag:false,shift:false};
-  var commandMode=null,commandPing=null,lastFriendlyClick={id:null,time:0},groups={},SIGHT=260;
+  var commandMode=null,commandPing=null,lastFriendlyClick={id:null,time:0},groups={},SIGHT=260,scoreEvents=[];
   var p2={x:820,y:310,keys:{}};
   // Force sizes, chosen on the briefing screen. Defaults mirror an initial
   // SC2 engagement (1 reaper vs 4 lings); maximums are the original build's
@@ -219,12 +220,19 @@
   }
   function setCounts(r,l){counts.reapers=clampCount(r,REAPER_MIN,REAPER_MAX,counts.reapers);counts.lings=clampCount(l,LING_MIN,LING_MAX,counts.lings);saveCounts();syncSetupUI()}
   // SC2 stats at Marine Tactics scale: marine speed 3.15 -> 67 u/s (~21.3 u per
-  // speed point), range 5 -> 148. Reaper: 60 HP, speed 3.75, range 5,
-  // 4 (+4 vs Light) x2 per 1.1s volley. Zergling (no speed): 35 HP,
-  // speed 2.95, melee 5 per 0.5s. Both are Light, so the bonus always applies.
-  var REAPER={hp:60,speed:80,range:148,damage:4,bonusLight:4,shots:2,cooldown:1.1,r:12};
-  var LING={hp:35,speed:63,damage:5,cooldown:0.5,r:10};
-  var GRENADE={fuse:1.5,travel:0.4,radius:78,damage:5,knockback:300,cooldown:7};
+  // speed point), range 5 -> 148. Movement speeds keep that anchor scale
+  // (reaper 3.75 -> 80, zergling 2.95 -> 63), so unit-speed ratios match
+  // Marine Tactics exactly. Combat timers, though, are SC2 ladder "Faster"
+  // real seconds: Liquipedia cooldowns are per game-second and Faster runs
+  // 1.4x, so reaper volley 1.1 -> 0.79s, ling bite 0.497 -> 0.36s, KD8
+  // fuse 1.5 -> 1.07s / cooldown 7 -> 5s, regen delay 5 -> 3.6s. The first
+  // build used raw game-seconds (Normal speed), which made combat feel
+  // ~40% slower than ladder SC2. Reaper: 60 HP, range 5, 4 (+4 vs Light)
+  // x2 per volley. Zergling (no speed): 35 HP, melee 5. Both are Light,
+  // so the bonus always applies.
+  var REAPER={hp:60,speed:80,range:148,damage:4,bonusLight:4,shots:2,cooldown:0.79,r:12};
+  var LING={hp:35,speed:63,damage:5,cooldown:0.36,r:10};
+  var GRENADE={fuse:1.07,travel:0.29,radius:78,damage:5,knockback:300,cooldown:5};
   var cliffs=[],ramps=[],terrainName='Twin Mesas';
   // Plateaus are solid high ground. Reapers jump the edge anywhere;
   // zerglings may only cross where a ramp rect overlaps the edge.
@@ -312,7 +320,7 @@
     if(newMode)mode=newMode;
     pickTerrain();
     units=[];bullets=[];particles=[];grenades=[];pendingShots=[];
-    selected.clear();selected2.clear();clock=0;ended=false;paused=false;running=true;commandMode=null;commandPing=null;last=performance.now();
+    selected.clear();selected2.clear();clock=0;scoreEvents=[];ended=false;paused=false;running=true;commandMode=null;commandPing=null;last=performance.now();
     p2.x=820;p2.y=310;p2.keys={};
     for(var i=0;i<counts.reapers;i++)units.push(makeReaper('blue',i,counts.reapers));
     if(mode==='duo'){for(i=0;i<counts.reapers;i++)units.push(makeReaper('red',i,counts.reapers));}
@@ -390,7 +398,7 @@
   function fireVolley(u,t){
     // two pistol shots, second a beat after the first
     shootBullet(u,t);
-    pendingShots.push({owner:u,target:t,delay:.09});
+    pendingShots.push({owner:u,target:t,delay:.06});
     u.reload=REAPER.cooldown*(0.96+Math.random()*.08);
     u.flash=.09;shootSound(u.team);
   }
@@ -493,8 +501,9 @@
       var u=units[i];if(u.dead)continue;
       u.reload-=dt;u.flash=Math.max(0,u.flash-dt);u.hit=Math.max(0,u.hit-dt);
       u.grenadeCd=Math.max(0,u.grenadeCd-dt);u.jumpT=Math.max(0,u.jumpT-dt);
-      // Combat Drugs: regenerate after 5s without taking damage
-      if(u.type==='reaper'&&u.hp<u.maxHp&&clock-u.lastHurt>5)u.hp=Math.min(u.maxHp,u.hp+2*dt);
+      // Combat Drugs: regenerate after ~3.6s (5 game-sec on Faster)
+      // without taking damage, 2.8 HP/s (2 per game-second)
+      if(u.type==='reaper'&&u.hp<u.maxHp&&clock-u.lastHurt>3.6)u.hp=Math.min(u.maxHp,u.hp+2.8*dt);
       // grenade knockback impulse
       if(Math.abs(u.kx)>2||Math.abs(u.ky)>2){
         var nx=u.x+u.kx*dt,ny=u.y+u.ky*dt;
@@ -533,7 +542,10 @@
     updateHUD();checkEnd();
   }
   function spark(x,y,team){for(var i=0;i<6;i++){var a=Math.random()*Math.PI*2,s=35+Math.random()*90;particles.push({x:x,y:y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:.25+Math.random()*.3,team:team})}}
-  function kill(u){u.dead=true;selected.delete(u.id);selected2.delete(u.id);spark(u.x,u.y,u.team);for(var i=0;i<8;i++)particles.push({x:u.x,y:u.y,vx:(Math.random()-.5)*120,vy:(Math.random()-.5)*120,life:.5+Math.random()*.5,team:u.team});tone('sawtooth',90,.28,.05,-45)}
+  function kill(u){
+    // Arcade high scores (single player only): one event per zergling kill.
+    if(mode!=='duo'&&u.type==='ling')scoreEvents.push({t:Math.round(clock*1000),k:0});
+    u.dead=true;selected.delete(u.id);selected2.delete(u.id);spark(u.x,u.y,u.team);for(var i=0;i<8;i++)particles.push({x:u.x,y:u.y,vx:(Math.random()-.5)*120,vy:(Math.random()-.5)*120,life:.5+Math.random()*.5,team:u.team});tone('sawtooth',90,.28,.05,-45)}
   function checkEnd(){
     if(ended)return;
     var b=living('blue').length,r=living('red').length;
@@ -549,6 +561,12 @@
       }
       document.getElementById('resultTitle').textContent=title;
       document.getElementById('resultText').textContent=text;
+      var scoreMount=document.getElementById('scoreMount');
+      scoreMount.innerHTML='';
+      try{
+        if(mode!=='duo'&&scoreEvents.length&&window.ArcadeScores)
+          window.ArcadeScores.mountScorePanel(scoreMount,{game:'reaper-tactics',events:scoreEvents.slice(),scoreText:String(scoreEvents.length)});
+      }catch(e){/* scores must never break the game */}
       result.classList.remove('hidden');
       statusEl.textContent=mode==='duo'?(b?'P1 victory':'P2 victory'):(b?'Victory':'Defeat');
     }
@@ -759,7 +777,7 @@
     }
     ctx.restore();
     // Combat Drugs regen indicator
-    if(u.hp<u.maxHp&&clock-u.lastHurt>5){
+    if(u.hp<u.maxHp&&clock-u.lastHurt>3.6){
       ctx.strokeStyle='rgba(120,230,140,.8)';ctx.lineWidth=1.8;
       ctx.beginPath();ctx.moveTo(u.x-3,u.y-u.r-19);ctx.lineTo(u.x+3,u.y-u.r-19);ctx.moveTo(u.x,u.y-u.r-22);ctx.lineTo(u.x,u.y-u.r-16);ctx.stroke();
     }
@@ -848,8 +866,15 @@
   function loop(t){var dt=Math.min(.033,(t-last)/1000||0);last=t;if(running&&!paused&&!ended)update(dt);draw();requestAnimationFrame(loop)}
   pickTerrain();resize();syncSetupUI();draw();requestAnimationFrame(loop);
   // small hook for automated testing
-  window.ReaperTactics={reset:reset,counts:function(){return{reapers:counts.reapers,lings:counts.lings}},setCounts:setCounts,units:function(){return units},state:function(){return{mode:mode,running:running,ended:ended,clock:clock}},elevAt:elevAt,throwGrenade:throwGrenade,selectAll:selectAll,issueMove:issueMove,issueGrenades:issueGrenades,update:update,lingPathHop:lingPathHop,terrain:function(){return{cliffs:cliffs,ramps:ramps,name:terrainName}}};
+  window.ReaperTactics={reset:reset,counts:function(){return{reapers:counts.reapers,lings:counts.lings}},setCounts:setCounts,units:function(){return units},state:function(){return{mode:mode,running:running,ended:ended,clock:clock}},elevAt:elevAt,throwGrenade:throwGrenade,selectAll:selectAll,issueMove:issueMove,issueGrenades:issueGrenades,update:update,lingPathHop:lingPathHop,terrain:function(){return{cliffs:cliffs,ramps:ramps,name:terrainName}},scoreEvents:function(){return scoreEvents}};
 })();
+</script>
+<script type="module">
+  // Arcade high scores. If this module fails to load (offline, file://),
+  // the game runs exactly as before, just without the leaderboard.
+  import * as ArcadeScores from '../scores.js';
+  ArcadeScores.initScores();
+  window.ArcadeScores = ArcadeScores;
 </script>
 </body>
 </html>

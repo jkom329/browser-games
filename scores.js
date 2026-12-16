@@ -47,6 +47,8 @@ const FETCH_SCAN_LIMIT = 500;
 // (last event timestamp), so it has no point table.
 export const POINT_VALUES = {
   'space-combat': { 0: 1, 1: 1, 2: 1 }, // 0 scout, 1 hunter, 2 drifter drone
+  'reaper-tactics': { 0: 1 }, // 0 zergling kill (single player)
+  'marine-splitting': { 0: 1, 1: 5 }, // 0 baneling kill, 1 surviving marine (victory)
 };
 
 export function deriveScore(game, events, types) {

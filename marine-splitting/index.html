@@ -151,6 +151,7 @@
       <div class="brief-card">
         <h2 id="resultTitle">Line held</h2>
         <p id="resultText">The bust has been stopped.</p>
+        <div id="scoreMount"></div>
         <button class="primary" id="restartBtn">Run it again</button>
         <button class="secondary" id="setupBtn">Change setup</button>
       </div>
@@ -176,7 +177,7 @@
   var world={w:1000,h:620}, units=[],bullets=[],particles=[],rings=[];
   var selected=new Set(),running=false,paused=false,ended=false,last=0,clock=0,dpr=1;
   var pointer={down:false,x:0,y:0,startX:0,startY:0,drag:false,shift:false};
-  var commandMode=null,commandPing=null,lastFriendlyClick={id:null,time:0},groups={},SIGHT=260,startMarines=12;
+  var commandMode=null,commandPing=null,lastFriendlyClick={id:null,time:0},groups={},SIGHT=260,startMarines=12,scoreEvents=[];
   // Force sizes, chosen on the briefing screen. Default is a first
   // baneling bust: 12 marines vs 24 banelings (Marine Tactics marines
   // kill banelings about twice as fast as SC2 marines do relative to
@@ -255,7 +256,7 @@
   }
   function reset(){
     units=[];bullets=[];particles=[];rings=[];
-    selected.clear();clock=0;ended=false;paused=false;running=true;commandMode=null;commandPing=null;last=performance.now();
+    selected.clear();clock=0;scoreEvents=[];ended=false;paused=false;running=true;commandMode=null;commandPing=null;last=performance.now();
     startMarines=counts.marines;
     for(var i=0;i<counts.marines;i++)units.push(makeMarine(i,counts.marines));
     for(i=0;i<counts.banes;i++)units.push(makeBane(i,counts.banes));
@@ -283,7 +284,7 @@
     if(v.dead)return;
     v.hp-=amount;v.hit=.12;hitSound();spark(v.x,v.y,v.team);
     if(v.hp<=0){
-      if(v.type==='bane')explode(v);else kill(v);
+      if(v.type==='bane')explode(v,true);else kill(v);
     }
   }
   function kill(u){
@@ -298,8 +299,12 @@
   // middle is rewarded, but a fresh pack doesn't delete itself from a
   // single kill (full-strength chain splash cascades through the whole
   // bust before it ever reaches the marines; verified in simulation).
-  function explode(u){
+  function explode(u,scored){
     if(u.dead)return;
+    // Arcade high scores: one event per baneling kill. A baneling shot
+    // dead (or chain-killed) scores; one that reaches a marine and
+    // detonates on contact does not.
+    if(scored)scoreEvents.push({t:Math.round(clock*1000),k:0});
     u.dead=true;selected.delete(u.id);
     boomSound();
     rings.push({x:u.x,y:u.y,r:BANE.splash,life:.32});
@@ -424,8 +429,18 @@
         title='Squad wiped';
         text='The bust connected. Split into small groups before contact, stim to outrun them, and focus fire into the pack — one baneling should only ever splash a marine or two.';
       }
+      // Victory bonus: one event per surviving marine (5 pts each).
+      if(b)for(var si=0;si<b;si++)scoreEvents.push({t:Math.round(clock*1000),k:1});
       document.getElementById('resultTitle').textContent=title;
       document.getElementById('resultText').textContent=text;
+      var scoreMount=document.getElementById('scoreMount');
+      scoreMount.innerHTML='';
+      try{
+        if(scoreEvents.length&&window.ArcadeScores){
+          var total=scoreEvents.reduce(function(n,e){return n+(e.k===1?5:1)},0);
+          window.ArcadeScores.mountScorePanel(scoreMount,{game:'marine-splitting',events:scoreEvents.slice(),scoreText:String(total)});
+        }
+      }catch(e){/* scores must never break the game */}
       result.classList.remove('hidden');
       statusEl.textContent=b?'Victory':'Defeat';
     }
@@ -645,8 +660,15 @@
   function loop(t){var dt=Math.min(.033,(t-last)/1000||0);last=t;if(running&&!paused&&!ended)update(dt);draw();requestAnimationFrame(loop)}
   resize();syncSetupUI();draw();requestAnimationFrame(loop);
   // small hook for automated testing
-  window.MarineSplitting={reset:reset,counts:function(){return{marines:counts.marines,banes:counts.banes}},setCounts:setCounts,units:function(){return units},state:function(){return{running:running,ended:ended,clock:clock}},selectAll:selectAll,issueMove:issueMove,issueAttack:issueAttack,stimSelected:stimSelected,explode:explode,damageUnit:damageUnit,update:update,selected:function(){return selected}};
+  window.MarineSplitting={reset:reset,counts:function(){return{marines:counts.marines,banes:counts.banes}},setCounts:setCounts,units:function(){return units},state:function(){return{running:running,ended:ended,clock:clock}},selectAll:selectAll,issueMove:issueMove,issueAttack:issueAttack,stimSelected:stimSelected,explode:explode,damageUnit:damageUnit,update:update,selected:function(){return selected},scoreEvents:function(){return scoreEvents}};
 })();
+</script>
+<script type="module">
+  // Arcade high scores. If this module fails to load (offline, file://),
+  // the game runs exactly as before, just without the leaderboard.
+  import * as ArcadeScores from '../scores.js';
+  ArcadeScores.initScores();
+  window.ArcadeScores = ArcadeScores;
 </script>
 </body>
 </html>

@@ -1,7 +1,8 @@
 # Arcade high scores
 
 Public leaderboards for the browser games, arcade-style: three-letter
-initials, no accounts. Live in **Space Combat** and **Top-Down Racer**;
+initials, no accounts. Live in **Space Combat**, **Top-Down Racer**, **Reaper Tactics**
+(single player) and **Marine Splitting**;
 the shared code is [`scores.js`](scores.js) at the repo root.
 
 ## Design: submit evidence, derive the score
@@ -17,7 +18,8 @@ Firestore collection `scores`, document shape exactly:
 ```js
 {
   initials: "ABC",              // 3 chars, A-Z0-9
-  game: "space-combat",         // or "top-down-racer"
+  game: "space-combat",         // or "top-down-racer", "reaper-tactics",
+                                // "marine-splitting"
   events: [1234, 5678, ...],    // ms since run start, ascending
   types:  [0, 1, ...],          // type code per event, same length
   chain: "9f2c…",               // 64-char hex, see below
@@ -37,6 +39,13 @@ that don't match, so tampered entries sit in the database but never render.
 |---|---|---|
 | Space Combat | one per drone kill; type 0 scout / 1 hunter / 2 drifter, 1 pt each | event count (= HITS) |
 | Top-Down Racer | checkpoint every 5 s survived (type 0) + final crash event (type 1) | last timestamp = survival seconds |
+| Reaper Tactics | one per zergling kill, single player only (type 0, 1 pt) | event count |
+| Marine Splitting | one per baneling shot/chain-killed (type 0, 1 pt; contact detonations don't score) + one per surviving marine on victory (type 1, 5 pts) | kills + 5 × survivors |
+
+Reaper Tactics and Marine Splitting have configurable force sizes, so
+their boards mix setups (a 1v4 clear and an 8v26 clear rank together).
+Accepted for now; if it starts to matter, encode the setup in event
+types or split the boards.
 
 **Spacing normalization.** Firestore rules enforce an average gap of
 ≥ 100 ms between events (the span check below). Legitimate play can bunch
@@ -71,7 +80,8 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(
              ['initials', 'game', 'events', 'types', 'chain', 'createdAt'])
         && request.resource.data.initials.matches('^[A-Z0-9]{3}$')
-        && request.resource.data.game in ['space-combat', 'top-down-racer']
+        && request.resource.data.game in ['space-combat', 'top-down-racer',
+             'reaper-tactics', 'marine-splitting']
         && request.resource.data.events is list
         && request.resource.data.types is list
         && request.resource.data.events.size() == request.resource.data.types.size()
@@ -112,4 +122,5 @@ verification covers that layer.
   scripts/curl from posting forged logs. Needs the Firebase project first;
   then `initializeAppCheck` in `scores.js` and enforcement in the console.
 - Remaining games (Pong, Nim, Marine Tactics) are win/loss vs AI and need
-  a different score notion before they can join the board.
+  a different score notion before they can join the board. Reaper Tactics
+  two-player mode posts no scores (local versus).
