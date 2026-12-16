@@ -12,18 +12,17 @@
 // must never break because scores failed.
 
 // ---------------------------------------------------------------------------
-// Firebase config — PLACEHOLDER. Swap in the real web config from the
-// Firebase console (Project settings > Your apps > Web app) when the
-// project exists. This is the ONLY place the config lives; games call
-// initScores() with no argument to use it.
+// Firebase config for project "browser-games-scores" (free Spark plan).
+// This is the ONLY place the config lives; games call initScores() with
+// no argument to use it. These values are public identifiers, not secrets.
 // ---------------------------------------------------------------------------
 export const FIREBASE_CONFIG = {
-  apiKey: 'REPLACE_ME_API_KEY',
-  authDomain: 'REPLACE_ME.firebaseapp.com',
-  projectId: 'REPLACE_ME',
-  storageBucket: 'REPLACE_ME.appspot.com',
-  messagingSenderId: 'REPLACE_ME',
-  appId: 'REPLACE_ME',
+  apiKey: 'AIzaSyCfbe8CmE5xqYypSv4JGsX0xMqoNVVizgk',
+  authDomain: 'browser-games-scores.firebaseapp.com',
+  projectId: 'browser-games-scores',
+  storageBucket: 'browser-games-scores.firebasestorage.app',
+  messagingSenderId: '593145663865',
+  appId: '1:593145663865:web:127c15634e60b3d1689fa8',
 };
 
 const SDK_VERSION = '10.14.1';
