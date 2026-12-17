@@ -15,9 +15,10 @@
       --line:#b9c0b6; --grid:rgba(27,50,38,.09); --blue:#126c8c; --blue2:#79d5ed;
       --red:#a6372d; --red2:#ff9e83; --acid:#d2f05b; --shadow:rgba(18,27,21,.16);
       --field:#cfd5c8; --field2:#bcc5b7; --cover:#68766a; --cliff:#9aa78f; --cliffedge:#5d6b58;
+      --clifftop:#b4c0a4; --cliffface:#7c8a6e; --cliffface2:#5e6c53; --cliffrim:rgba(255,255,240,.65);
     }
     @media (prefers-color-scheme:dark){
-      :root{--bg:#0b100d;--panel:#121a15;--ink:#edf2e9;--muted:#a0aea3;--line:#344138;--grid:rgba(188,224,194,.08);--blue:#45bddd;--blue2:#b7eeff;--red:#ef705f;--red2:#ffc1b1;--acid:#d8f574;--shadow:rgba(0,0,0,.35);--field:#18211b;--field2:#202b23;--cover:#536156;--cliff:#2c3a2e;--cliffedge:#10160f}
+      :root{--bg:#0b100d;--panel:#121a15;--ink:#edf2e9;--muted:#a0aea3;--line:#344138;--grid:rgba(188,224,194,.08);--blue:#45bddd;--blue2:#b7eeff;--red:#ef705f;--red2:#ffc1b1;--acid:#d8f574;--shadow:rgba(0,0,0,.35);--field:#18211b;--field2:#202b23;--cover:#536156;--cliff:#2c3a2e;--cliffedge:#10160f;--clifftop:#3e5141;--cliffface:#22301f;--cliffface2:#162116;--cliffrim:rgba(215,245,205,.4)}
     }
     *{box-sizing:border-box}
     html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font-family:"IBM Plex Mono",monospace;overflow-x:hidden}
@@ -834,36 +835,186 @@
   });
   window.addEventListener('keyup',function(e){if(p2.keys[e.key])p2.keys[e.key]=false});
 
-  function drawGrid(){
+  // Terrain is static per layout, so grid + cliffs are pre-rendered once
+  // to an offscreen canvas (2x for crispness) and blitted each frame.
+  // Light comes from the upper-left: plateau tops are the lightest surface,
+  // rock faces extrude down/right from the south and east edges, and a soft
+  // drop shadow falls on the low ground to the lower-right. Rendering only;
+  // plateau/ramps geometry and collision are unchanged.
+  var terrainCanvas=null,terrainKey='';
+  function seededRand(seed){var s=seed>>>0;return function(){s=(s*1664525+1013904223)>>>0;return s/4294967296}}
+  function drawGrid(g){
     var cs=getComputedStyle(document.documentElement),field=cs.getPropertyValue('--field').trim(),field2=cs.getPropertyValue('--field2').trim(),grid=cs.getPropertyValue('--grid').trim();
-    ctx.fillStyle=field;ctx.fillRect(0,0,world.w,world.h);ctx.fillStyle=field2;
-    for(var x=0;x<world.w;x+=80)for(var y=0;y<world.h;y+=80)if((x/80+y/80)%2===0)ctx.fillRect(x,y,80,80);
-    ctx.strokeStyle=grid;ctx.lineWidth=1;for(x=0;x<=world.w;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,world.h);ctx.stroke()}for(y=0;y<=world.h;y+=40){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(world.w,y);ctx.stroke()}
-    ctx.fillStyle='rgba(18,108,140,.08)';ctx.fillRect(0,0,85,world.h);ctx.fillStyle='rgba(166,55,45,.08)';ctx.fillRect(world.w-85,0,85,world.h);
-    ctx.setLineDash([8,9]);ctx.strokeStyle='rgba(128,140,130,.35)';ctx.beginPath();ctx.moveTo(world.w/2,0);ctx.lineTo(world.w/2,world.h);ctx.stroke();ctx.setLineDash([]);
+    g.fillStyle=field;g.fillRect(0,0,world.w,world.h);g.fillStyle=field2;
+    for(var x=0;x<world.w;x+=80)for(var y=0;y<world.h;y+=80)if((x/80+y/80)%2===0)g.fillRect(x,y,80,80);
+    g.strokeStyle=grid;g.lineWidth=1;for(x=0;x<=world.w;x+=40){g.beginPath();g.moveTo(x,0);g.lineTo(x,world.h);g.stroke()}for(y=0;y<=world.h;y+=40){g.beginPath();g.moveTo(0,y);g.lineTo(world.w,y);g.stroke()}
+    g.fillStyle='rgba(18,108,140,.08)';g.fillRect(0,0,85,world.h);g.fillStyle='rgba(166,55,45,.08)';g.fillRect(world.w-85,0,85,world.h);
+    g.setLineDash([8,9]);g.strokeStyle='rgba(128,140,130,.35)';g.beginPath();g.moveTo(world.w/2,0);g.lineTo(world.w/2,world.h);g.stroke();g.setLineDash([]);
   }
-  function drawCliffs(){
-    var cs=getComputedStyle(document.documentElement);
-    var cliff=cs.getPropertyValue('--cliff').trim(),edge=cs.getPropertyValue('--cliffedge').trim();
-    ramps.forEach(function(r){
-      ctx.fillStyle=cliff;ctx.globalAlpha=.55;ctx.fillRect(r.x,r.y,r.w,r.h);ctx.globalAlpha=1;
-      ctx.strokeStyle='rgba(255,255,255,.35)';ctx.lineWidth=2;
-      var horiz=r.w>=r.h;
-      for(var i=1;i<4;i++){
-        ctx.beginPath();
-        if(horiz){var x=r.x+r.w*i/4;ctx.moveTo(x,r.y+3);ctx.lineTo(x,r.y+r.h-3)}
-        else{var y=r.y+r.h*i/4;ctx.moveTo(r.x+3,y);ctx.lineTo(r.x+r.w-3,y)}
-        ctx.stroke();
-      }
-    });
+  // Uphill direction of a ramp: whichever cliff edge it extends furthest
+  // past is its low side. Returns a unit vector pointing up the slope.
+  function rampUphill(r){
+    var best=null,bestScore=-1e9;
     cliffs.forEach(function(c){
-      ctx.fillStyle='rgba(0,0,0,.28)';ctx.fillRect(c.x+4,c.y+10,c.w,c.h);
-      ctx.fillStyle=cliff;ctx.fillRect(c.x,c.y,c.w,c.h);
-      ctx.fillStyle='rgba(255,255,255,.10)';ctx.fillRect(c.x,c.y,c.w,5);
-      ctx.strokeStyle=edge;ctx.lineWidth=3;ctx.strokeRect(c.x+1.5,c.y+1.5,c.w-3,c.h-3);
-      ctx.strokeStyle='rgba(0,0,0,.16)';ctx.lineWidth=1.5;
-      for(var y=c.y+22;y<c.y+c.h-8;y+=26){ctx.beginPath();ctx.moveTo(c.x+8,y);ctx.lineTo(c.x+c.w-8,y);ctx.stroke()}
+      var ox=Math.max(0,Math.min(r.x+r.w,c.x+c.w)-Math.max(r.x,c.x));
+      var oy=Math.max(0,Math.min(r.y+r.h,c.y+c.h)-Math.max(r.y,c.y));
+      var score=ox*oy-Math.hypot(r.x+r.w/2-(c.x+c.w/2),r.y+r.h/2-(c.y+c.h/2));
+      if(score>bestScore){bestScore=score;best=c}
     });
+    if(!best)return{x:1,y:0};
+    var ext=[{d:best.x-r.x,v:{x:1,y:0}},{d:(r.x+r.w)-(best.x+best.w),v:{x:-1,y:0}},
+             {d:best.y-r.y,v:{x:0,y:1}},{d:(r.y+r.h)-(best.y+best.h),v:{x:0,y:-1}}];
+    ext.sort(function(a,b){return b.d-a.d});
+    if(ext[0].d>2)return ext[0].v;
+    // Ramp bridging two plateaus (extends past neither): slope toward the
+    // nearer plateau center.
+    var dx=(best.x+best.w/2)-(r.x+r.w/2),dy=(best.y+best.h/2)-(r.y+r.h/2);
+    return Math.abs(dx)>Math.abs(dy)?{x:Math.sign(dx)||1,y:0}:{x:0,y:Math.sign(dy)||1};
+  }
+  function drawCliffs(g){
+    var cs=getComputedStyle(document.documentElement);
+    var top=cs.getPropertyValue('--clifftop').trim(),face=cs.getPropertyValue('--cliffface').trim(),
+        face2=cs.getPropertyValue('--cliffface2').trim(),edge=cs.getPropertyValue('--cliffedge').trim(),
+        rim=cs.getPropertyValue('--cliffrim').trim(),field2=cs.getPropertyValue('--field2').trim();
+    var FACE=16,SKEW=6; // extrude vector: faces drop 16px, skewed 6px right
+    var seed=0;for(var i=0;i<terrainName.length;i++)seed=seed*31+terrainName.charCodeAt(i);
+    var rand=seededRand(seed+cliffs.length*7919);
+    // 1. Soft drop shadow of the extruded silhouette onto low ground.
+    cliffs.forEach(function(c){
+      g.save();
+      g.shadowColor='rgba(0,0,0,.38)';g.shadowBlur=16;g.shadowOffsetX=12;g.shadowOffsetY=16;
+      g.fillStyle='rgba(0,0,0,.38)';
+      g.fillRect(c.x,c.y+FACE,c.w+SKEW,c.h);
+      g.fillRect(c.x,c.y,c.w,c.h);
+      g.restore();
+    });
+    // 2. Ambient occlusion strip at the base of the faces.
+    cliffs.forEach(function(c){
+      var ao=g.createLinearGradient(0,c.y+c.h+FACE,0,c.y+c.h+FACE+12);
+      ao.addColorStop(0,'rgba(0,0,0,.22)');ao.addColorStop(1,'rgba(0,0,0,0)');
+      g.fillStyle=ao;g.fillRect(c.x+SKEW,c.y+c.h+FACE,c.w,12);
+      var ao2=g.createLinearGradient(c.x+c.w+SKEW,0,c.x+c.w+SKEW+12,0);
+      ao2.addColorStop(0,'rgba(0,0,0,.18)');ao2.addColorStop(1,'rgba(0,0,0,0)');
+      g.fillStyle=ao2;g.fillRect(c.x+c.w+SKEW,c.y+FACE,12,c.h);
+    });
+    // 3. Rock faces: south face (medium) and east face (darker), with
+    //    strata lines and seeded cracks.
+    cliffs.forEach(function(c){
+      var grad=g.createLinearGradient(0,c.y+c.h,0,c.y+c.h+FACE);
+      grad.addColorStop(0,face);grad.addColorStop(1,face2);
+      g.fillStyle=grad;g.beginPath();
+      g.moveTo(c.x,c.y+c.h);g.lineTo(c.x+c.w,c.y+c.h);
+      g.lineTo(c.x+c.w+SKEW,c.y+c.h+FACE);g.lineTo(c.x+SKEW,c.y+c.h+FACE);
+      g.closePath();g.fill();
+      g.save();g.clip();
+      g.strokeStyle='rgba(0,0,0,.20)';g.lineWidth=1.4;
+      for(var f=0.34;f<1;f+=0.33){
+        g.beginPath();
+        g.moveTo(c.x+SKEW*f-4,c.y+c.h+FACE*f);
+        g.lineTo(c.x+c.w+SKEW*f+4,c.y+c.h+FACE*f);
+        g.stroke();
+      }
+      g.strokeStyle='rgba(0,0,0,.16)';g.lineWidth=1.1;
+      for(var k=0;k<c.w/26;k++){
+        var cx=c.x+8+rand()*(c.w-16);
+        g.beginPath();g.moveTo(cx,c.y+c.h+2);
+        g.lineTo(cx+3+rand()*5,c.y+c.h+FACE-2);g.stroke();
+      }
+      g.restore();
+      var grad2=g.createLinearGradient(c.x+c.w,0,c.x+c.w+SKEW,0);
+      grad2.addColorStop(0,face2);grad2.addColorStop(1,face);
+      g.fillStyle=grad2;g.beginPath();
+      g.moveTo(c.x+c.w,c.y);g.lineTo(c.x+c.w+SKEW,c.y+FACE);
+      g.lineTo(c.x+c.w+SKEW,c.y+c.h+FACE);g.lineTo(c.x+c.w,c.y+c.h);
+      g.closePath();g.fill();
+      g.save();g.clip();
+      g.strokeStyle='rgba(0,0,0,.20)';g.lineWidth=1.4;
+      for(var f2=0.34;f2<1;f2+=0.33){
+        g.beginPath();
+        g.moveTo(c.x+c.w+SKEW*f2,c.y+FACE*f2-4);
+        g.lineTo(c.x+c.w+SKEW*f2,c.y+c.h+FACE*f2+4);
+        g.stroke();
+      }
+      g.restore();
+      // corner seam where the two faces meet
+      g.strokeStyle='rgba(0,0,0,.30)';g.lineWidth=1.6;
+      g.beginPath();g.moveTo(c.x+c.w,c.y+c.h);g.lineTo(c.x+c.w+SKEW,c.y+c.h+FACE);g.stroke();
+    });
+    // 4. Plateau tops: lightest surface, seeded speckle texture, rim light
+    //    on the north/west edges, dark lip where top meets face.
+    cliffs.forEach(function(c){
+      g.fillStyle=top;g.fillRect(c.x,c.y,c.w,c.h);
+      g.save();g.beginPath();g.rect(c.x,c.y,c.w,c.h);g.clip();
+      for(var k=0;k<c.w*c.h/260;k++){
+        g.fillStyle=rand()<.5?'rgba(255,255,255,.07)':'rgba(0,0,0,.07)';
+        g.fillRect(c.x+rand()*c.w,c.y+rand()*c.h,2.4,2.4);
+      }
+      g.strokeStyle='rgba(0,0,0,.10)';g.lineWidth=1.2;
+      for(var y=c.y+24;y<c.y+c.h-8;y+=28){g.beginPath();g.moveTo(c.x+9,y);g.lineTo(c.x+c.w-9,y);g.stroke()}
+      // gentle top-light falloff toward the south-east
+      var sheen=g.createLinearGradient(c.x,c.y,c.x+c.w,c.y+c.h);
+      sheen.addColorStop(0,'rgba(255,255,255,.10)');sheen.addColorStop(.55,'rgba(255,255,255,0)');
+      sheen.addColorStop(1,'rgba(0,0,0,.10)');
+      g.fillStyle=sheen;g.fillRect(c.x,c.y,c.w,c.h);
+      g.restore();
+      g.strokeStyle=rim;g.lineWidth=2.6;g.beginPath();
+      g.moveTo(c.x,c.y+c.h);g.lineTo(c.x,c.y);g.lineTo(c.x+c.w,c.y);g.stroke();
+      g.strokeStyle='rgba(0,0,0,.34)';g.lineWidth=2.2;g.beginPath();
+      g.moveTo(c.x,c.y+c.h);g.lineTo(c.x+c.w,c.y+c.h);g.lineTo(c.x+c.w,c.y);g.stroke();
+      g.strokeStyle=edge;g.lineWidth=1;g.strokeRect(c.x+.5,c.y+.5,c.w-1,c.h-1);
+    });
+    // 5. Ramps drawn over faces/rims so they read as cuts through the cliff:
+    //    sloped gradient low->high, chevrons pointing uphill, dark side walls.
+    ramps.forEach(function(r){
+      var up=rampUphill(r),cx=r.x+r.w/2,cy=r.y+r.h/2;
+      var span=Math.abs(up.x)*r.w+Math.abs(up.y)*r.h;
+      var grad=g.createLinearGradient(cx-up.x*span/2,cy-up.y*span/2,cx+up.x*span/2,cy+up.y*span/2);
+      grad.addColorStop(0,field2);grad.addColorStop(.55,face);grad.addColorStop(1,top);
+      g.fillStyle=grad;g.fillRect(r.x,r.y,r.w,r.h);
+      g.save();g.beginPath();g.rect(r.x,r.y,r.w,r.h);g.clip();
+      // tread lines across the slope
+      g.strokeStyle='rgba(0,0,0,.16)';g.lineWidth=2;
+      for(var i=1;i<5;i++){
+        var t=i/5,px=cx+up.x*span*(t-.5),py=cy+up.y*span*(t-.5);
+        g.beginPath();
+        g.moveTo(px-up.y*r.w,py-up.x*r.h);g.lineTo(px+up.y*r.w,py+up.x*r.h);
+        g.stroke();
+      }
+      // chevrons pointing uphill
+      g.strokeStyle=rim;g.lineWidth=2.6;g.lineCap='round';
+      var perp={x:-up.y,y:up.x},arm=Math.min(r.w,r.h)*.30;
+      for(var j=0;j<3;j++){
+        var s=(j-1)*span*.27,ax=cx+up.x*s,ay=cy+up.y*s;
+        g.beginPath();
+        g.moveTo(ax-up.x*arm*.7+perp.x*arm,ay-up.y*arm*.7+perp.y*arm);
+        g.lineTo(ax+up.x*arm*.7,ay+up.y*arm*.7);
+        g.lineTo(ax-up.x*arm*.7-perp.x*arm,ay-up.y*arm*.7-perp.y*arm);
+        g.stroke();
+      }
+      g.restore();
+      // side walls along the ramp's long edges
+      g.strokeStyle='rgba(0,0,0,.38)';g.lineWidth=2.4;g.beginPath();
+      if(up.x!==0){
+        g.moveTo(r.x,r.y+1);g.lineTo(r.x+r.w,r.y+1);
+        g.moveTo(r.x,r.y+r.h-1);g.lineTo(r.x+r.w,r.y+r.h-1);
+      }else{
+        g.moveTo(r.x+1,r.y);g.lineTo(r.x+1,r.y+r.h);
+        g.moveTo(r.x+r.w-1,r.y);g.lineTo(r.x+r.w-1,r.y+r.h);
+      }
+      g.stroke();
+    });
+  }
+  function drawTerrain(){
+    var cs=getComputedStyle(document.documentElement);
+    var key=terrainName+'|'+cliffs.map(function(c){return c.x+','+c.y+','+c.w+','+c.h}).join(';')+'|'+cs.getPropertyValue('--clifftop');
+    if(key!==terrainKey){
+      terrainKey=key;
+      terrainCanvas=document.createElement('canvas');
+      terrainCanvas.width=world.w*2;terrainCanvas.height=world.h*2;
+      var g=terrainCanvas.getContext('2d');g.scale(2,2);
+      drawGrid(g);drawCliffs(g);
+    }
+    ctx.drawImage(terrainCanvas,0,0,world.w,world.h);
   }
   function hpBar(u,base){
     var w=u.type==='ling'?26:32;
@@ -880,7 +1031,11 @@
     // KD8 readiness pip
     if(u.grenadeCd<=0){ctx.fillStyle='#d2f05b';ctx.beginPath();ctx.arc(u.x+u.r+4,u.y-u.r-2,2.6,0,Math.PI*2);ctx.fill()}
     var hop=u.jumpT>0?Math.sin((.28-u.jumpT)/.28*Math.PI)*13:0;
-    ctx.fillStyle='rgba(0,0,0,.20)';ctx.beginPath();ctx.ellipse(u.x,u.y+5,11-hop*.25,5.5,0,0,Math.PI*2);ctx.fill();
+    // Shadow sits further down-right on high ground, and drifts/fades as
+    // the jump arc rises, so height reads against the plateau top.
+    var elev=elevAt(u.x,u.y);
+    ctx.fillStyle='rgba(0,0,0,'+Math.max(.08,.22-hop*.009).toFixed(3)+')';
+    ctx.beginPath();ctx.ellipse(u.x+(elev?4:0)+hop*.38,u.y+(elev?8:5)+hop*.16,11-hop*.25,5.5-hop*.1,0,0,Math.PI*2);ctx.fill();
     ctx.save();ctx.translate(u.x,u.y-hop);ctx.rotate(u.angle);ctx.translate(0,Math.sin(u.walk*2)*1.1);
     var swing=Math.sin(u.walk)*3.2, thrust=(Math.abs(u.vx)+Math.abs(u.vy)>1)||hop>0;
     // jetpack with thrust flames
@@ -911,7 +1066,9 @@
   }
   function drawLing(u,base,hi){
     var isSel=false;
-    ctx.fillStyle='rgba(0,0,0,.18)';ctx.beginPath();ctx.ellipse(u.x,u.y+4,10,5,0,0,Math.PI*2);ctx.fill();
+    var elevL=elevAt(u.x,u.y);
+    ctx.fillStyle=elevL?'rgba(0,0,0,.22)':'rgba(0,0,0,.18)';
+    ctx.beginPath();ctx.ellipse(u.x+(elevL?3:0),u.y+(elevL?7:4),10,5,0,0,Math.PI*2);ctx.fill();
     ctx.save();ctx.translate(u.x,u.y);ctx.rotate(u.angle);
     var scamper=Math.sin(u.walk*2.4)*2.6;
     // legs
@@ -943,7 +1100,7 @@
   }
   function draw(){
     ctx.setTransform(canvas.width/world.w,0,0,canvas.height/world.h,0,0);
-    drawGrid();drawCliffs();
+    drawTerrain();
     // grenades: target marker + arcing charge
     grenades.forEach(function(g){
       var remain=Math.max(0,GRENADE.fuse-g.t);
