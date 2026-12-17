@@ -514,6 +514,7 @@
     }
 
     function resetRound() {
+      if(window.ArcadeScores&&window.ArcadeScores.flushPendingScore)window.ArcadeScores.flushPendingScore();
       bullets.length = 0; particles.length = 0; asteroids.length = 0; ships.length = 0; drones.length = 0;
       hits = 0; droneTargetCount = 0;
       runTimeMs = 0; scoreEvents = []; gameOver = false;
@@ -1046,6 +1047,7 @@
     }
 
     function backToModes(){
+      if(window.ArcadeScores&&window.ArcadeScores.flushPendingScore)window.ArcadeScores.flushPendingScore();
       running=false;paused=false;mode=null;gameOver=false;scoreOverlay.hidden=true;ships.length=0;bullets.length=0;particles.length=0;drones.length=0;droneTargetCount=0;
       if(orientationCheckTimer){clearTimeout(orientationCheckTimer);orientationCheckTimer=null;}
       touchSteer.left=false;touchSteer.right=false;touchSteer.thrust=false;touchSteer.fire=false;touchControlMode='controls';

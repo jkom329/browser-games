@@ -18,7 +18,7 @@ Firestore collection `scores`, document shape exactly:
 
 ```js
 {
-  initials: "ABC",              // 3 chars, A-Z0-9
+  initials: "ABC",              // 3 chars A-Z0-9, or "???" (auto-submit, below)
   game: "space-combat",         // or "top-down-racer", "reaper-tactics",
                                 // "marine-splitting"
   events: [1234, 5678, ...],    // ms since run start, ascending
@@ -27,6 +27,17 @@ Firestore collection `scores`, document shape exactly:
   createdAt: serverTimestamp()
 }
 ```
+
+**Auto-submit.** Nobody has to press Submit to capture a score. The
+game-over panel registers itself as pending in `scores.js`; every
+restart/leave route (Play Again, Run it again, mode/setup/menu buttons,
+restart keys) calls `flushPendingScore()` first, which fire-and-forget
+posts the score with the typed initials if valid, else the remembered
+initials (localStorage `arcade-initials`), else `"???"`. Skip posts the
+same way instead of discarding. Each game-over submits at most once;
+the explicit Submit button remains for posting immediately, and a
+failed explicit submit re-arms the auto-submit retry. `"???"` is never
+stored as remembered initials.
 
 **Hash chain.** `chain` is the SHA-256 hex of a canonical string:
 `salt|game|initials|t0:k0,t1:k1,…` with a salt constant in `scores.js`.
@@ -101,7 +112,7 @@ service cloud.firestore {
       allow create: if request.auth != null
         && request.resource.data.keys().hasOnly(
              ['initials', 'game', 'events', 'types', 'chain', 'createdAt'])
-        && request.resource.data.initials.matches('^[A-Z0-9]{3}$')
+        && request.resource.data.initials.matches('^([A-Z0-9]{3}|\?\?\?)$')
         && request.resource.data.game in ['space-combat', 'top-down-racer',
              'reaper-tactics', 'marine-splitting', 'marine-tactics',
              'pong', 'nim']

@@ -196,7 +196,7 @@
     Object.assign(paddles.left,{x:105,y:H/2,px:105,py:H/2,a:0,pa:0,vx:0,vy:0,va:0});
     Object.assign(paddles.right,{x:1095,y:H/2,px:1095,py:H/2,a:0,pa:0,vx:0,vy:0,va:0,targetX:1095,targetY:H/2});
   }
-  function resetMatch(){scores.left=0;scores.right=0;winner='';matchTimeMs=0;scoreEvents=[];var sm=document.getElementById('scoreMount');if(sm)sm.innerHTML='';paused=false;pauseCard.textContent='Paused';pauseCard.classList.remove('show');pauseBtn.textContent='Pause';resetPaddles();balls=[];for(var i=0;i<chosenBalls;i++)balls.push(newBall(i));syncScore();tone(220,.07,'square',.02);}
+  function resetMatch(){if(window.ArcadeScores&&window.ArcadeScores.flushPendingScore)window.ArcadeScores.flushPendingScore();scores.left=0;scores.right=0;winner='';matchTimeMs=0;scoreEvents=[];var sm=document.getElementById('scoreMount');if(sm)sm.innerHTML='';paused=false;pauseCard.textContent='Paused';pauseCard.classList.remove('show');pauseBtn.textContent='Pause';resetPaddles();balls=[];for(var i=0;i<chosenBalls;i++)balls.push(newBall(i));syncScore();tone(220,.07,'square',.02);}
   function sideName(side){if(mode!=='ai')return side==='left'?'Keyboard':'Mouse';return side===aiSide?'AI':'You';}
   function syncScore(){lScoreEl.textContent=scores.left;rScoreEl.textContent=scores.right;statusEl.textContent=winner?winner+' wins · press restart':'first to '+WIN+' · '+chosenBalls+' ball'+(chosenBalls===1?'':'s')+(mode==='ai'?' · vs AI':'');}
   function start(){setup.style.display='none';game.classList.add('active');game.classList.remove('ai-left','ai-right');if(mode==='ai'){game.classList.add(aiSide==='left'?'ai-left':'ai-right');game.setAttribute('aria-label','Pong match versus the AI');}else{game.setAttribute('aria-label','Local two-player pong match');}running=true;resetMatch();last=performance.now();requestAnimationFrame(loop);}
@@ -207,7 +207,7 @@
   pickGroup('.ball-choice[data-level]',function(btn){aiLevel=btn.dataset.level;});
   document.getElementById('startBtn').addEventListener('click',start);
   document.getElementById('restartBtn').addEventListener('click',resetMatch);
-  document.getElementById('menuBtn').addEventListener('click',function(){running=false;game.classList.remove('active','ai-left','ai-right');setup.style.display='grid';});
+  document.getElementById('menuBtn').addEventListener('click',function(){if(window.ArcadeScores&&window.ArcadeScores.flushPendingScore)window.ArcadeScores.flushPendingScore();running=false;game.classList.remove('active','ai-left','ai-right');setup.style.display='grid';});
   function togglePause(){if(winner)return;paused=!paused;pauseCard.classList.toggle('show',paused);pauseBtn.textContent=paused?'Resume':'Pause';if(!paused)last=performance.now();tone(paused?180:300,.05,'square',.02);}
   pauseBtn.addEventListener('click',togglePause);
 

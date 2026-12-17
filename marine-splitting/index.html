@@ -255,6 +255,7 @@
     return {id:'red'+i,team:'red',type:'bane',x:x,y:y,vx:0,vy:0,r:BANE.r,pickR:BANE.pickR,hp:BANE.hp,maxHp:BANE.hp,speed:BANE.speed*(0.96+Math.random()*0.08),range:0,sight:SIGHT,reload:0,target:null,move:null,queue:[],follow:null,stim:0,walk:Math.random()*6,dead:false,angle:Math.PI,hold:false,flash:0,hit:0,aiTimer:Math.random()*.4,pulse:Math.random()*6};
   }
   function reset(){
+    if(window.ArcadeScores&&window.ArcadeScores.flushPendingScore)window.ArcadeScores.flushPendingScore();
     units=[];bullets=[];particles=[];rings=[];
     selected.clear();clock=0;scoreEvents=[];ended=false;paused=false;running=true;commandMode=null;commandPing=null;last=performance.now();
     startMarines=counts.marines;
@@ -551,7 +552,7 @@
   document.getElementById('banePlus').addEventListener('click',function(){setCounts(counts.marines,counts.banes+1)});
   document.getElementById('startBtn').addEventListener('click',function(){initAudio();reset()});
   document.getElementById('restartBtn').addEventListener('click',function(){initAudio();reset()});
-  document.getElementById('setupBtn').addEventListener('click',function(){result.classList.add('hidden');briefing.classList.remove('hidden');running=false;statusEl.textContent='Awaiting orders';syncSetupUI()});
+  document.getElementById('setupBtn').addEventListener('click',function(){if(window.ArcadeScores&&window.ArcadeScores.flushPendingScore)window.ArcadeScores.flushPendingScore();result.classList.add('hidden');briefing.classList.remove('hidden');running=false;statusEl.textContent='Awaiting orders';syncSetupUI()});
   function togglePause(){if(!running||ended)return;paused=!paused;updateHUD()}
   window.addEventListener('keydown',function(e){
     if(e.target.tagName==='INPUT')return; // briefing sliders keep their arrow keys

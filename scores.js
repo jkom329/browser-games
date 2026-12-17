@@ -4,7 +4,8 @@
 // (millisecond timestamps of scoring moments + a type code per event) and
 // the score is derived from that log wherever it is displayed. See SCORES.md.
 //
-//   import { initScores, submitScore, fetchLeaderboard, mountScorePanel }
+//   import { initScores, submitScore, fetchLeaderboard, mountScorePanel,
+//            flushPendingScore }
 //     from '../scores.js';
 //
 // Everything here fails soft: if Firebase is unreachable or unconfigured,
@@ -181,25 +182,34 @@ async function loadFirebase() {
   return fbPromise;
 }
 
+// Initials are 3 chars A-Z/0-9, plus one special case: "???" is the
+// auto-submit placeholder for a score captured without initials entry.
+export const AUTO_INITIALS = '???';
+export function cleanInitials(initials) {
+  const raw = String(initials || '').trim().toUpperCase();
+  if (raw === AUTO_INITIALS) return AUTO_INITIALS;
+  return raw.replace(/[^A-Z0-9]/g, '').slice(0, 3);
+}
+
 // Submit an event log. events: [{ t, k }, ...]. Resolves to
 // { id, initials, game, score } on success; rejects on any failure.
 export async function submitScore(game, initials, events) {
-  const cleanInitials = String(initials || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3);
-  if (cleanInitials.length !== 3) throw new Error('initials-must-be-3-chars');
+  const clean = cleanInitials(initials);
+  if (clean.length !== 3) throw new Error('initials-must-be-3-chars');
   const norm = normalizeEvents(events);
   if (norm.events.length === 0) throw new Error('no-events');
-  const chain = await computeChain(game, cleanInitials, norm.events, norm.types);
+  const chain = await computeChain(game, clean, norm.events, norm.types);
   const fb = await loadFirebase();
   if (!fb.auth.currentUser) await fb.signInAnonymously(fb.auth);
   const ref = await fb.addDoc(fb.collection(fb.db, 'scores'), {
-    initials: cleanInitials,
+    initials: clean,
     game,
     events: norm.events,
     types: norm.types,
     chain,
     createdAt: fb.serverTimestamp(),
   });
-  return { id: ref.id, initials: cleanInitials, game, score: deriveScore(game, norm.events, norm.types) };
+  return { id: ref.id, initials: clean, game, score: deriveScore(game, norm.events, norm.types) };
 }
 
 // Returns up to `limit` entries { id, initials, score, createdAt } sorted by
@@ -293,12 +303,36 @@ export async function renderLeaderboard(container, game, highlightId) {
   return entries;
 }
 
+// ---------------------------------------------------------------------------
+// Auto-submit: a score on a game-over panel must never be lost just because
+// the player hit Play Again (or Skip, or a mode button) without pressing
+// Submit. mountScorePanel registers its panel as pending; games call
+// flushPendingScore() on every restart/leave route, which fire-and-forget
+// submits with the typed initials if valid, else the remembered initials,
+// else "???". Guarded so each game-over submits at most once.
+// ---------------------------------------------------------------------------
+let pendingPanel = null;
+export function flushPendingScore() {
+  if (pendingPanel) pendingPanel.autoSubmit();
+}
+
+function rememberedInitials() {
+  try {
+    const v = cleanInitials(localStorage.getItem('arcade-initials') || '');
+    return v.length === 3 && v !== AUTO_INITIALS ? v : '';
+  } catch (e) { return ''; }
+}
+
 // Full game-over panel: initials entry (if events non-empty), submit/skip,
-// then the leaderboard with the player's entry highlighted.
+// then the leaderboard with the player's entry highlighted. Leaving the
+// panel by any route auto-submits (see flushPendingScore above).
 // opts: { game, events, scoreText } — scoreText optional, shown in the title.
+// Returns a handle { autoSubmit } (also registered as the pending panel).
 export function mountScorePanel(container, opts) {
   injectStyles();
   const { game, events } = opts;
+  // A previous panel still pending (restart route we don't hook): capture it.
+  flushPendingScore();
   container.innerHTML = '';
   container.className = 'arcade-scores';
   const board = document.createElement('div');
@@ -306,7 +340,7 @@ export function mountScorePanel(container, opts) {
   if (!events || events.length === 0) {
     container.appendChild(board);
     renderLeaderboard(board, game, null);
-    return;
+    return { autoSubmit() {} };
   }
 
   const title = document.createElement('p');
@@ -320,7 +354,7 @@ export function mountScorePanel(container, opts) {
   input.setAttribute('aria-label', 'Your initials, 3 characters');
   input.autocomplete = 'off';
   input.autocapitalize = 'characters';
-  try { input.value = localStorage.getItem('arcade-initials') || ''; } catch (e) {}
+  input.value = rememberedInitials();
   const submitBtn = document.createElement('button');
   submitBtn.type = 'button';
   submitBtn.textContent = 'Submit';
@@ -330,6 +364,7 @@ export function mountScorePanel(container, opts) {
   skipBtn.textContent = 'Skip';
   const status = document.createElement('p');
   status.className = 'as-status';
+  status.textContent = 'Posts automatically if you just play again.';
   entry.append(input, submitBtn, skipBtn);
   container.append(title, entry, status, board);
 
@@ -337,7 +372,37 @@ export function mountScorePanel(container, opts) {
     input.value = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3);
   });
 
-  let done = false;
+  let submitted = false; // a submit (explicit or auto) has been fired
+  let done = false;      // entry UI replaced by the board
+  function clearPending() {
+    if (pendingPanel === panel) pendingPanel = null;
+    if (typeof window !== 'undefined') window.removeEventListener('pagehide', onPageHide);
+  }
+  function resolveInitials() {
+    const typed = cleanInitials(input.value);
+    if (typed.length === 3 && typed !== AUTO_INITIALS) return typed;
+    return rememberedInitials() || AUTO_INITIALS;
+  }
+  // Fire-and-forget: never blocks restart, failures are silent. Typed or
+  // remembered initials are kept as the remembered ones; "???" never is.
+  function fireSubmit(initials) {
+    submitted = true;
+    clearPending();
+    if (initials !== AUTO_INITIALS) {
+      try { localStorage.setItem('arcade-initials', initials); } catch (e) {}
+    }
+    return submitScore(game, initials, events);
+  }
+  const panel = {
+    autoSubmit() {
+      if (submitted) return;
+      fireSubmit(resolveInitials()).catch(() => {});
+    },
+  };
+  function onPageHide() { panel.autoSubmit(); }
+  pendingPanel = panel;
+  if (typeof window !== 'undefined') window.addEventListener('pagehide', onPageHide);
+
   async function finish(highlightId) {
     if (done) return;
     done = true;
@@ -348,17 +413,23 @@ export function mountScorePanel(container, opts) {
   }
 
   async function doSubmit() {
-    const initials = input.value.trim().toUpperCase();
-    if (initials.length !== 3) { status.textContent = 'Enter 3 characters (A–Z, 0–9).'; input.focus(); return; }
+    if (submitted) return;
+    const initials = cleanInitials(input.value);
+    if (initials.length !== 3 || initials === AUTO_INITIALS) {
+      status.textContent = 'Enter 3 characters (A–Z, 0–9).'; input.focus(); return;
+    }
     submitBtn.disabled = true; skipBtn.disabled = true;
     status.textContent = 'Submitting…';
     try {
-      const res = await submitScore(game, initials, events);
-      try { localStorage.setItem('arcade-initials', initials); } catch (e) {}
+      const res = await fireSubmit(initials);
       status.textContent = 'Score posted.';
       input.blur();
       await finish(res.id);
     } catch (e) {
+      // Explicit submit failed: re-arm so Play Again retries via auto-submit.
+      submitted = false;
+      pendingPanel = panel;
+      if (typeof window !== 'undefined') window.addEventListener('pagehide', onPageHide);
       status.textContent = 'Could not post score (offline?).';
       submitBtn.disabled = false; skipBtn.disabled = false;
       renderLeaderboard(board, game, null);
@@ -366,7 +437,21 @@ export function mountScorePanel(container, opts) {
   }
 
   submitBtn.addEventListener('click', doSubmit);
-  skipBtn.addEventListener('click', () => { input.blur(); finish(null); });
+  // Skip no longer loses the score: it posts with typed/remembered/"???"
+  // initials, then shows the board.
+  skipBtn.addEventListener('click', () => {
+    input.blur();
+    if (!submitted) {
+      const p = fireSubmit(resolveInitials());
+      p.then((res) => finish(res.id), () => {
+        // Post failed: re-arm so the next restart/mount retries it.
+        submitted = false; pendingPanel = panel;
+        finish(null);
+      });
+    } else {
+      finish(null);
+    }
+  });
   input.addEventListener('keydown', (e) => {
     e.stopPropagation(); // keep game key handlers (restart/steer) out of typing
     if (e.key === 'Enter') { e.preventDefault(); doSubmit(); }
@@ -374,4 +459,5 @@ export function mountScorePanel(container, opts) {
   // Show the current board under the entry form right away.
   renderLeaderboard(board, game, null);
   setTimeout(() => { try { input.focus({ preventScroll: true }); } catch (e) {} }, 60);
+  return panel;
 }

@@ -360,6 +360,7 @@
       }
 
       function startGame() {
+        if(window.ArcadeScores&&window.ArcadeScores.flushPendingScore)window.ArcadeScores.flushPendingScore();
         initAudio();
         reset();
         state = 'playing';

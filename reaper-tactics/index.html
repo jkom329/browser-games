@@ -321,6 +321,7 @@
     return {id:'redL'+i,team:'red',type:'ling',light:true,x:x,y:y,vx:0,vy:0,kx:0,ky:0,r:LING.r,pickR:LING.pickR,hp:LING.hp,maxHp:LING.hp,speed:LING.speed*(0.94+Math.random()*0.12),range:0,sight:SIGHT,reload:Math.random()*.4,grenadeCd:0,target:null,move:null,queue:[],follow:null,walk:Math.random()*6,dead:false,angle:Math.PI,hold:false,flash:0,hit:0,lastHurt:-99,elev:0,jumpT:0,aiTimer:Math.random()*.5,orbit:(i%8)/8*Math.PI*2};
   }
   function reset(newMode){
+    if(window.ArcadeScores&&window.ArcadeScores.flushPendingScore)window.ArcadeScores.flushPendingScore();
     if(newMode)mode=newMode;
     pickTerrain();
     units=[];bullets=[];particles=[];grenades=[];pendingShots=[];
@@ -802,7 +803,7 @@
   document.getElementById('vsaiBtn').addEventListener('click',function(){initAudio();reset('vsai')});
   document.getElementById('duoBtn').addEventListener('click',function(){initAudio();reset('duo')});
   document.getElementById('restartBtn').addEventListener('click',function(){initAudio();reset()});
-  document.getElementById('modeBtn').addEventListener('click',function(){result.classList.add('hidden');briefing.classList.remove('hidden');running=false;statusEl.textContent='Awaiting orders';syncSetupUI()});
+  document.getElementById('modeBtn').addEventListener('click',function(){if(window.ArcadeScores&&window.ArcadeScores.flushPendingScore)window.ArcadeScores.flushPendingScore();result.classList.add('hidden');briefing.classList.remove('hidden');running=false;statusEl.textContent='Awaiting orders';syncSetupUI()});
   function togglePause(){if(!running||ended)return;paused=!paused;updateHUD()}
   window.addEventListener('keydown',function(e){
     if(e.target.tagName==='INPUT')return; // briefing sliders keep their arrow keys

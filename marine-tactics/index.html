@@ -209,6 +209,7 @@
     return {id:team+'T',team:team,type:'transport',x:team==='blue'?62:938,y:310,vx:0,vy:0,r:20,pickR:38,hp:150,maxHp:150,speed:74,range:0,sight:0,reload:0,target:null,move:null,queue:[],follow:null,boarding:null,loaded:false,stim:0,walk:0,dead:false,angle:team==='blue'?0:Math.PI,hold:false,flash:0,aiTimer:8+Math.random()*8,hit:0,flying:true,cargo:[],capacity:8,state:'idle',unloading:false,unloadTimer:0,unloadAt:null};
   }
   function reset(){
+    if(window.ArcadeScores&&window.ArcadeScores.flushPendingScore)window.ArcadeScores.flushPendingScore();
     pickTerrain();
     units=[];bullets=[];particles=[];selected.clear();clock=0;scoreEvents=[];ended=false;paused=false;running=true;commandMode=null;commandPing=null;last=performance.now();
     for(var i=0;i<10;i++){units.push(makeUnit('blue',i));units.push(makeUnit('red',i));}
