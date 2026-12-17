@@ -184,7 +184,13 @@ async function loadFirebase() {
 
 // Initials are 3 chars A-Z/0-9, plus one special case: "???" is the
 // auto-submit placeholder for a score captured without initials entry.
+// Until the Firestore rules allowing "???" are published, a permission
+// rejection retries as "UNK" (which the old rules accept) and the board
+// renders "UNK" back as "???", so anonymous scores are never lost
+// waiting on the rules update. Once the rules land, "???" stores
+// directly and the fallback stays dormant.
 export const AUTO_INITIALS = '???';
+export const AUTO_FALLBACK_INITIALS = 'UNK';
 export function cleanInitials(initials) {
   const raw = String(initials || '').trim().toUpperCase();
   if (raw === AUTO_INITIALS) return AUTO_INITIALS;
@@ -198,18 +204,32 @@ export async function submitScore(game, initials, events) {
   if (clean.length !== 3) throw new Error('initials-must-be-3-chars');
   const norm = normalizeEvents(events);
   if (norm.events.length === 0) throw new Error('no-events');
-  const chain = await computeChain(game, clean, norm.events, norm.types);
   const fb = await loadFirebase();
   if (!fb.auth.currentUser) await fb.signInAnonymously(fb.auth);
-  const ref = await fb.addDoc(fb.collection(fb.db, 'scores'), {
-    initials: clean,
-    game,
-    events: norm.events,
-    types: norm.types,
-    chain,
-    createdAt: fb.serverTimestamp(),
-  });
-  return { id: ref.id, initials: clean, game, score: deriveScore(game, norm.events, norm.types) };
+  async function attempt(initials) {
+    const chain = await computeChain(game, initials, norm.events, norm.types);
+    const ref = await fb.addDoc(fb.collection(fb.db, 'scores'), {
+      initials,
+      game,
+      events: norm.events,
+      types: norm.types,
+      chain,
+      createdAt: fb.serverTimestamp(),
+    });
+    return { id: ref.id, initials, game, score: deriveScore(game, norm.events, norm.types) };
+  }
+  try {
+    return await attempt(clean);
+  } catch (e) {
+    const denied = e && (e.code === 'permission-denied'
+      || /permission/i.test(String(e.message || '')));
+    if (clean !== AUTO_INITIALS || !denied) throw e;
+    try {
+      return await attempt(AUTO_FALLBACK_INITIALS);
+    } catch (e2) {
+      throw e; // surface the original rejection
+    }
+  }
 }
 
 // Returns up to `limit` entries { id, initials, score, createdAt } sorted by
@@ -233,7 +253,9 @@ export async function fetchLeaderboard(game, limit = 10) {
     if (expected !== d.chain) continue; // tampered or malformed: never render
     entries.push({
       id: doc.id,
-      initials: d.initials,
+      // "UNK" is the stored form of an anonymous auto-submit captured
+      // before the "???" rules update; display it as "???".
+      initials: d.initials === AUTO_FALLBACK_INITIALS ? AUTO_INITIALS : d.initials,
       score: deriveScore(game, d.events, d.types),
       createdAt: d.createdAt && d.createdAt.toDate ? d.createdAt.toDate() : null,
     });

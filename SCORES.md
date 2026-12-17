@@ -37,7 +37,11 @@ initials (localStorage `arcade-initials`), else `"???"`. Skip posts the
 same way instead of discarding. Each game-over submits at most once;
 the explicit Submit button remains for posting immediately, and a
 failed explicit submit re-arms the auto-submit retry. `"???"` is never
-stored as remembered initials.
+stored as remembered initials. Until the rules below (which allow
+`"???"`) are published in the console, a permission rejection of a
+`"???"` submit retries as `"UNK"` — accepted by the previous rules —
+and the board renders `"UNK"` back as `"???"`, so anonymous scores are
+captured either way; after the rules update the fallback is dormant.
 
 **Hash chain.** `chain` is the SHA-256 hex of a canonical string:
 `salt|game|initials|t0:k0,t1:k1,…` with a salt constant in `scores.js`.
