@@ -271,7 +271,10 @@
     return 0;
   }
   function inRamp(x,y){
-    for(var i=0;i<ramps.length;i++){var r=ramps[i];if(x>=r.x-6&&x<=r.x+r.w+6&&y>=r.y-6&&y<=r.y+r.h+6)return true;}
+    // Tight rect, no margin: an expanded zone let pack separation shove
+    // lings across the cliff face beside the ramp mouth, then walk them
+    // along the edge — they visibly climbed where there is no ramp.
+    for(var i=0;i<ramps.length;i++){var r=ramps[i];if(x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h)return true;}
     return false;
   }
   // A ground-bound unit may only change elevation inside a ramp.
@@ -385,12 +388,13 @@
     if(d<4){u.vx=u.vy=0;return !via}
     var vx=dx/d*u.speed,vy=dy/d*u.speed;
     var nx=u.x+vx*dt,ny=u.y+vy*dt;
-    if(u.type==='ling'&&elevAt(nx,ny)!==elevAt(u.x,u.y)&&!inRamp(nx,ny)&&!inRamp(u.x,u.y)){
+    if(u.type==='ling'&&elevAt(nx,ny)!==elevAt(u.x,u.y)&&!inRamp(nx,ny)){
       // slide along the cliff edge instead of crossing it
       if(elevAt(u.x+vx*dt,u.y)===elevAt(u.x,u.y)){ny=u.y;vy=0}
       else if(elevAt(u.x,u.y+vy*dt)===elevAt(u.x,u.y)){nx=u.x;vx=0}
       else{nx=u.x;ny=u.y;vx=vy=0}
     }
+    if(u.type==='ling'&&u._fe!==undefined&&elevAt(u.x,u.y)!==u._fe&&inRamp(u.x,u.y)&&!inRamp(nx,ny)){nx=u.x;ny=u.y;vx=vy=0}
     var moved=Math.hypot(nx-u.x,ny-u.y);
     u.x=Math.max(u.r,Math.min(world.w-u.r,nx));u.y=Math.max(u.r,Math.min(world.h-u.r,ny));
     u.vx=vx;u.vy=vy;
@@ -579,20 +583,41 @@
   }
 
   function separate(){
+    // Accumulate shoves, then apply capped: applying each pair push
+    // immediately let a dense pack chain-shove a ling many units in one
+    // frame — around ramp corners and across cliff faces beside ramps.
+    var push=new Map();
     for(var i=0;i<units.length;i++)for(var j=i+1;j<units.length;j++){
       var a=units[i],b=units[j];if(a.dead||b.dead)continue;
       if(elevAt(a.x,a.y)!==elevAt(b.x,b.y))continue; // different heights don't shove
       var dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1,min=a.r+b.r+2;
       if(d<min){var p=(min-d)/2,nx=dx/d,ny=dy/d;
-        var ax=a.x-nx*p,ay=a.y-ny*p,bx=b.x+nx*p,by=b.y+ny*p;
-        if(!(a.type==='ling'&&elevAt(ax,ay)!==elevAt(a.x,a.y)&&!inRamp(ax,ay))){a.x=ax;a.y=ay}
-        if(!(b.type==='ling'&&elevAt(bx,by)!==elevAt(b.x,b.y)&&!inRamp(bx,by))){b.x=bx;b.y=by}
+        var pa=push.get(a)||{x:0,y:0},pb=push.get(b)||{x:0,y:0};
+        pa.x-=nx*p;pa.y-=ny*p;pb.x+=nx*p;pb.y+=ny*p;
+        push.set(a,pa);push.set(b,pb);
       }
     }
+    push.forEach(function(p,u){
+      var len=Math.hypot(p.x,p.y),cap=4;
+      if(len>cap){p.x*=cap/len;p.y*=cap/len}
+      var nx=u.x+p.x,ny=u.y+p.y;
+      if(u.type==='ling'&&elevAt(nx,ny)!==elevAt(u.x,u.y)&&!inRamp(nx,ny)){
+        // slide along the cliff edge instead of crossing it
+        if(elevAt(nx,u.y)===elevAt(u.x,u.y))ny=u.y;
+        else if(elevAt(u.x,ny)===elevAt(u.x,u.y))nx=u.x;
+        else{nx=u.x;ny=u.y}
+      }
+      if(u.type==='ling'&&u._fe!==undefined&&elevAt(u.x,u.y)!==u._fe&&inRamp(u.x,u.y)&&!inRamp(nx,ny))return;
+      u.x=nx;u.y=ny;
+    });
     units.forEach(function(u){u.x=Math.max(u.r,Math.min(world.w-u.r,u.x));u.y=Math.max(u.r,Math.min(world.h-u.r,u.y))});
   }
   function update(dt){
     clock+=dt;if(commandPing){commandPing.life-=dt;if(commandPing.life<=0)commandPing=null}
+    // frame-start elevation: a ling that crosses inside a ramp this frame
+    // may not also exit the ramp sideways this frame (pack shoves made
+    // that read as climbing the cliff face beside the ramp mouth)
+    units.forEach(function(u){u._fe=elevAt(u.x,u.y)});
     // player 2 cursor
     if(mode==='duo'){
       var cs=460*dt;
@@ -610,7 +635,14 @@
       // grenade knockback impulse
       if(Math.abs(u.kx)>2||Math.abs(u.ky)>2){
         var nx=u.x+u.kx*dt,ny=u.y+u.ky*dt;
-        if(!(u.type==='ling'&&elevAt(nx,ny)!==elevAt(u.x,u.y)&&!inRamp(nx,ny))){u.x=nx;u.y=ny}
+        if(u.type==='ling'&&elevAt(nx,ny)!==elevAt(u.x,u.y)&&!inRamp(nx,ny)){
+          // knockback stops at cliff edges (slide along the face);
+          // lings are never blown off or up a cliff, only via ramps
+          if(elevAt(nx,u.y)===elevAt(u.x,u.y))ny=u.y;
+          else if(elevAt(u.x,ny)===elevAt(u.x,u.y))nx=u.x;
+          else{nx=u.x;ny=u.y}
+        }
+        u.x=nx;u.y=ny;
         u.kx*=Math.pow(.02,dt);u.ky*=Math.pow(.02,dt);
       }
       if(u.type==='ling')updateLing(u,dt);else if(mode==='vsai'&&u.team==='red')updateAIReaper(u,dt);else updateReaper(u,dt);
